@@ -105,3 +105,24 @@ export interface SyncView {
 export interface Narrative { text: string; by: "ai" | "template" }
 /* POST /api/assistant { question } ; GET /api/summary -> Narrative & { sources } */
 export interface AssistantAnswer { answer: string; by: "ai" | "template"; table: { columns: string[]; rows: (string | number | null)[][] } | null; sql: string | null; sources: Source[]; href: string | null }
+
+/* GET /api/track?id=BC-0012|F-001|LOT-12|B-261210-L2|X1   and   GET /api/track/items */
+export type TrackKind = "farmer" | "bale" | "green" | "processed" | "batch" | "sku";
+export type TrackStage = "Farm" | "Buying" | "Threshing" | "Ageing" | "Line" | "Market";
+/** One stop on the item's way from farm to market. `reached` is false for a stop the leaf has not got to yet. */
+export interface TrackStep {
+  stage: TrackStage; title: string; when: string | null; reached: boolean; status: Status; statusLabel: string;
+  /** Leaf in and out at this stop, for the whole lot it travels in. Null where no figure applies. */
+  inputKg: number | null; outputKg: number | null; lossKg: number | null; lossPct: number | null; quality: number | null;
+  facts: { label: string; value: string }[]; note: string | null;
+  /** Where this stop is in the 3D view: a stop and its drill path. */
+  place: { at: "farms" | "plant" | "warehouse" | "factory" | "markets"; path: string[] } | null;
+}
+export interface TrackView {
+  id: string; kind: TrackKind; label: string; summary: string; status: Status;
+  /** Index of the step the searched item itself belongs to. */
+  focus: number; steps: TrackStep[];
+  /** Of every 100 kg bought, what is left after the last reached stop. */
+  keptPer100: number | null; sources: Source[];
+}
+export interface TrackItem { id: string; kind: TrackKind; label: string; detail: string }
