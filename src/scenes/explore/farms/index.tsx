@@ -1,10 +1,12 @@
 "use client";
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Dot } from "@/components/world/panels/bits";
 import type { Status } from "@/lib/contracts";
 import { dayYear, int, kg, mt, pct } from "@/lib/format";
 import { STOP_INFO } from "@/lib/places";
+import { ProcessView, STOCK_OR_PROCESS } from "../process-view";
 import { ExplorerShell, type Card, type Level } from "../shell";
+import { buyingStations } from "../stations";
 import type { ExploreProps } from "../types";
 import { useFarms, validPath, WET_AT_BUYING } from "./data";
 import { FarmsScene } from "./scene";
@@ -31,6 +33,16 @@ export default function FarmsExplorer({ path, go, role, data, pad }: ExploreProp
   const depth = at.length, info = STOP_INFO.farms;
   const c = at[0] ? farms?.cluster.get(at[0]) : undefined, f = at[1] ? farms?.farmer.get(at[1]) : undefined, b = at[2] ? farms?.bale.get(at[2]) : undefined;
   const site = c && data.sites.find((s) => s.id === c.node.id);
+  const [mode, setMode] = useState("stock");
+  const modes = STOCK_OR_PROCESS(mode, setMode, "Farms");
+  if (mode === "process") {
+    // Bale cards of the cluster in view, or of every cluster.
+    const cards = farms ? [...farms.bale.values()].filter((x) => !c || c.farmers.some((fm) => fm.bales.includes(x))) : [];
+    const read = cards.filter((x) => x.facts.moisture !== null), wet = read.length ? read.filter((x) => x.facts.moisture! > WET_AT_BUYING).length / read.length : null;
+    const buying = data.stages?.find((x) => x.name === "Buying") ?? null;
+    return <ProcessView eyebrow={`${info.label} · Buying station`} title={c ? `Buying in ${c.node.label}` : "The buying station"} modes={modes} pad={pad}
+      stations={buyingStations(buying, wet)} totals={[...(buying ? [{ label: "Reception loss", value: pct(buying.lossPct) }] : []), { label: "Bale cards", value: int(cards.length) }, ...(wet !== null ? [{ label: `Wet, above ${WET_AT_BUYING}%`, value: pct(wet * 100, 0) }] : [])]} />;
+  }
 
   let title: string = info.label, subtitle: string = info.about, status: { status: Status; label: string } | undefined, cards: Card[] = [], aside = null as React.ReactNode;
   if (b && f) {
@@ -68,7 +80,7 @@ export default function FarmsExplorer({ path, go, role, data, pad }: ExploreProp
 
   const levels = allowed ? LEVELS : [{ ...LEVELS[0]!, hint: "Each bar is leaf bought, coloured by moisture at buying" }];
   return <ExplorerShell eyebrow={depth ? `${info.label} · ${LEVELS[depth]!.crumb}` : "Brazil valley"} levels={levels} depth={depth} onDepth={(d) => go(at.slice(0, d))}
-    title={title} subtitle={subtitle} status={status} cards={cards} aside={aside} pad={pad}>
+    title={title} subtitle={subtitle} status={status} cards={cards} aside={aside} pad={pad} modes={allowed ? modes : undefined}>
     <FarmsScene farms={farms} sites={data.sites} path={at} go={go} />
   </ExplorerShell>;
 }

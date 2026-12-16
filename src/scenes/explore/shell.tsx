@@ -26,7 +26,10 @@ const arrival = ({ pos, target }: Shot): [number, number, number] => [target[0] 
  * a title with fact cards for the current level, and a hint for what to click. Esc or clicking empty space
  * steps back one level.
  */
-export function ExplorerShell({ eyebrow, levels, depth, onDepth, title, subtitle, status, cards, aside, pad, floor = 7, ring = 3.2, children }: {
+/** Two ways to look at a stop: its stock, or the process inside it. */
+export interface Modes { value: string; options: { value: string; label: string }[]; onChange: (v: string) => void }
+
+export function ExplorerShell({ eyebrow, levels, depth, onDepth, title, subtitle, status, cards, aside, modes, pad, floor = 7, ring = 3.2, children }: {
   /** Small line above the title, e.g. "Factory A · Packaging". */
   eyebrow: string;
   /** levels[0] is the stop itself. `depth` indexes into it. */
@@ -34,6 +37,8 @@ export function ExplorerShell({ eyebrow, levels, depth, onDepth, title, subtitle
   title: ReactNode; subtitle?: ReactNode; status?: { status: Status; label: string }; cards: Card[];
   /** Anything extra under the cards: a small chart, an alert. */
   aside?: ReactNode;
+  /** A switch between views of the same stop, shown under the eyebrow. */
+  modes?: Modes;
   pad: Pad; floor?: number; ring?: number; children: ReactNode;
 }) {
   const d = Math.min(depth, levels.length - 1), level = levels[d]!;
@@ -76,6 +81,9 @@ export function ExplorerShell({ eyebrow, levels, depth, onDepth, title, subtitle
     <div ref={column} className="pointer-events-none absolute left-4 max-w-sm md:left-5" style={{ top: pad.top + 14 }}><div key={`${d}-${typeof title === "string" ? title : ""}`} className="fade-up">
       <nav aria-label="Drill levels" className="mb-3 xl:hidden">{crumbs}</nav>
       <p className="text-xs font-semibold uppercase tracking-wider text-accent">{eyebrow}</p>
+      {modes && <div role="radiogroup" aria-label="What to show" className="glass pointer-events-auto mt-2 inline-flex rounded-full p-0.5 text-xs">{modes.options.map((o) =>
+        <button key={o.value} type="button" role="radio" aria-checked={modes.value === o.value} onClick={() => modes.onChange(o.value)}
+          className={cn("min-h-8 rounded-full px-3 font-medium transition-colors", modes.value === o.value ? "bg-accent text-white" : "text-ink-2 hover:text-ink")}>{o.label}</button>)}</div>}
       <div className="mt-1 flex flex-wrap items-center gap-2"><h2 className="text-2xl font-semibold tracking-tight text-ink">{title}</h2>{status && <StatusPill status={status.status}>{status.label}</StatusPill>}</div>
       {subtitle && <p className="mt-0.5 text-sm text-ink-2">{subtitle}</p>}
       {cards.length > 0 && <dl className="mt-3 flex max-w-sm flex-wrap gap-1.5">{cards.map((c) => <div key={c.label} className="glass rounded-lg px-2.5 py-1.5 shadow-none">

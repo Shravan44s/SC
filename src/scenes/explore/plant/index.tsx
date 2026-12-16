@@ -8,7 +8,9 @@ import { day, dec1, int, kg, mt, pct } from "@/lib/format";
 import { STOP_INFO } from "@/lib/places";
 import { useTokens } from "@/lib/tokens";
 import { statusColor } from "../kit";
+import { ProcessView, STOCK_OR_PROCESS } from "../process-view";
 import { ExplorerShell, type Card, type Level } from "../shell";
+import { plantStations } from "../stations";
 import type { ExploreProps } from "../types";
 import { stageId, useLotRows } from "./data";
 import { Backdrop, LotMass, Rack, StageSplit, barStatus } from "./scene";
@@ -61,6 +63,14 @@ export default function Explorer({ path, go, role, data, pad }: ExploreProps) {
   ];
   const onDepth = (d: number) => go(path.slice(0, d));
   const eyebrow = STOP_INFO.plant.label;
+  const [mode, setMode] = useState("stock");
+  const modes = STOCK_OR_PROCESS(mode, setMode, "Lots");
+
+  if (allowed && mode === "process") {
+    const th = (lotId && view ? view.stages : all.data?.stages)?.find((x) => x.name === "Threshing");
+    return <ProcessView eyebrow={`${eyebrow} · Process`} title={lotId ? `${lotId} through threshing` : "Inside the threshing plant"} modes={modes} pad={pad}
+      stations={th ? plantStations(th) : null} totals={th ? [{ label: "Went in", value: mt(th.inputKg) }, { label: "Packed", value: mt(th.outputKg) }, { label: "Threshing loss", value: pct(th.lossPct) }, { label: "Quality", value: dec1(th.quality) }] : []} />;
+  }
 
   if (!allowed) {
     const site = data.sites.find((s) => s.kind === "plant");
@@ -90,7 +100,7 @@ export default function Explorer({ path, go, role, data, pad }: ExploreProps) {
     if (all.data) aside = <Moisture points={all.data.moisture} />;
   }
 
-  return <ExplorerShell eyebrow={eyebrow} title={title} subtitle={subtitle} cards={cards} aside={aside} levels={levels} depth={depth} onDepth={onDepth} pad={pad}
+  return <ExplorerShell eyebrow={eyebrow} title={title} subtitle={subtitle} cards={cards} aside={aside} levels={levels} depth={depth} onDepth={onDepth} pad={pad} modes={modes}
     status={picked ? { status: picked.plannedLoss ? "neutral" : "warn", label: picked.plannedLoss ? "Planned loss" : "Not planned" } : undefined}>
     <Backdrop depth={depth} data={data} />
     <Rack rows={rows} hidden={row ? row.id : null} depth={depth} rackRef={rackRef} onPick={(id) => go([id])} />

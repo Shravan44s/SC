@@ -15,6 +15,8 @@ import { useTokens } from "@/lib/tokens";
 import { mix, type Item } from "@/scenes/shared/kit";
 import { Label } from "@/scenes/shared/label";
 import { Pick, spot, statusColor, useDamped, useFly, type V3 } from "../kit";
+import { ProcessView, STOCK_OR_PROCESS } from "../process-view";
+import { lineStations } from "../stations";
 import { ExplorerShell, type Card, type Level } from "../shell";
 import type { ExploreProps } from "../types";
 import { BatchCase, CASE, GrowBar, LINE_D, LINE_W, LineBed, MACHINE_BOX, MachineModel, machineX, Pack, PACK_SLOTS, Ring, STACK_SCALE, StackBodies, stack, tone, type Machine } from "./models";
@@ -198,6 +200,18 @@ export default function FactoryExplorer({ path, go, role, data, pad }: ExplorePr
     { crumb: pack !== null ? `Pack ${pack + 1}` : "Pack", hint: "Twenty sticks, packed seven, six, seven", shot: shot(4) },
   ];
 
+  const [mode, setMode] = useState("stock"), [flowLine, setFlowLine] = useState<string | null>(null);
+  const modes = STOCK_OR_PROCESS(mode, setMode, "Lines");
+  if (allowed && mode === "process") {
+    const worst = [...lines].sort((a, b) => (b.wastePct - b.wasteLimitPct) - (a.wastePct - a.wasteLimitPct))[0];
+    const l = lines.find((x) => x.id === flowLine) ?? line ?? worst;
+    const pick = <div role="radiogroup" aria-label="Line" className="glass inline-flex gap-0.5 rounded-full p-0.5 text-xs">{lines.map((x) => <button key={x.id} type="button" role="radio" aria-checked={x.id === l?.id} onClick={() => setFlowLine(x.id)}
+      className={x.id === l?.id ? "min-h-8 rounded-full bg-accent px-3 font-medium text-white" : "min-h-8 rounded-full px-3 font-medium text-ink-2 hover:text-ink"}>{x.name}</button>)}</div>;
+    return <ProcessView key={l?.id} eyebrow={`${f?.factory ?? "Factory A"} · Process`} title={l ? `Inside ${l.name}` : "Inside the factory"} modes={modes} pad={pad} aside={pick}
+      stations={l && f ? lineStations(l, f.days) : null}
+      totals={l ? [{ label: "Waste", value: `${pct(l.wastePct, 2)} of ${pct(l.wasteLimitPct, 1)}` }, { label: "Made", value: `${pct(l.attainmentPct)} of plan` }, { label: "Stopped", value: `${int(l.stopMinutes)} min` }] : []} />;
+  }
+
   let title: string = f?.factory ?? "Factory A", subtitle: string | undefined, status: { status: Status; label: string } | undefined, cards: Card[] = [], aside = null;
   if (!allowed) {
     subtitle = "Line figures need factory access. These are the site figures.";
@@ -230,7 +244,7 @@ export default function FactoryExplorer({ path, go, role, data, pad }: ExplorePr
 
   const homeIndex = home ? lines.indexOf(home) : -1, homeRef = homeIndex >= 0 ? lineRefs[homeIndex]! : null;
   const mIndex = home && rigMachine ? home.machines.indexOf(rigMachine) : -1;
-  return <ExplorerShell eyebrow={`${f?.factory ?? "Factory A"} · Manufacturing`} levels={levels} depth={depth} onDepth={onDepth} title={title} subtitle={subtitle} status={status} cards={cards} aside={aside} pad={pad} ring={3.4}>
+  return <ExplorerShell eyebrow={`${f?.factory ?? "Factory A"} · Manufacturing`} levels={levels} depth={depth} onDepth={onDepth} title={title} subtitle={subtitle} status={status} cards={cards} aside={aside} pad={pad} ring={3.4} modes={allowed ? modes : undefined}>
     <group ref={floor} />
     {allowed ? lines.slice(0, lineRefs.length).map((l, i) => <LineRig key={l.id} line={l} i={i} n={lines.length} self={lineRefs[i]!} floor={floor} depth={depth} chosen={l.id === line?.id}
       hidden={l === home && rigMachine ? rigMachine.name : null} maxStop={maxStop} onPick={() => go([l.id])} onMachine={(m) => go([l.id, m.name])} />)

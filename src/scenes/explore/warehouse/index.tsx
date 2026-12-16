@@ -1,14 +1,17 @@
 "use client";
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { can } from "@/lib/access";
 import { useApi } from "@/lib/api";
 import type { AgeingView, LotAgeing, Status } from "@/lib/contracts";
 import { day, int, mt, pct, usd } from "@/lib/format";
+import { DRY_STORE_MAX_HUMIDITY } from "@/lib/thresholds";
 import { ExplorerShell, type Card, type Level } from "../shell";
 import type { ExploreProps } from "../types";
 import { aislesOf, readPath, worst } from "./aisles";
 import { KG_CASE, stackOf } from "./layout";
 import { WarehouseScene, daysText, type Picked } from "./scene";
+import { ZONES_SHOT, ZonesScene, zonesOf } from "./zones";
+import { STOCK_OR_PROCESS } from "../process-view";
 
 /** One shot per level, aimed at the podium. The shell slides the picture clear of the side panel and the title column. */
 const SHOTS: Level["shot"][] = [
@@ -54,6 +57,20 @@ export default function WarehouseExplorer({ path, go, role, pad }: ExploreProps)
     { crumb: caseIdx === null ? "Case" : `Case ${caseIdx + 1}`, hint: "The tubes are the store and the leaf; the bars are the risk score", shot: SHOTS[3]! },
   ];
 
+  const [mode, setMode] = useState("stock"), [zoneId, setZoneId] = useState<string | null>(null);
+  const modes = STOCK_OR_PROCESS(mode, setMode, "Aisles");
+  const zones = useMemo(() => zonesOf(lots), [lots]);
+  if (allowed && mode === "process") {
+    const z = zones.find((x) => x.id === zoneId), moves = lots.filter((l) => l.action === "transfer");
+    const zCards: Card[] = z ? [{ label: "Humidity", value: `${pct(z.humidity, 0)}, dry store ${DRY_STORE_MAX_HUMIDITY}% max` }, { label: "Temperature", value: `${z.temp} °C` }, { label: "Stock", value: mt(z.kg) },
+      { label: "Lots", value: z.lots.map((l) => l.id).join(", ") }] : [{ label: "Stores", value: int(zones.length) }, { label: "Too humid", value: int(zones.filter((x) => x.status === "bad").length) }, { label: "Moves to make", value: moves.length ? moves.map((l) => l.id).join(", ") : "None" }];
+    return <ExplorerShell eyebrow="Leaf warehouse · Stores" title={z ? z.name : "Air in each store"} subtitle={z ? (z.status === "bad" ? "Too humid for ageing leaf" : "Dry enough") : `Columns are humidity; the ring is the ${DRY_STORE_MAX_HUMIDITY}% dry limit. Forklifts show the moves the plan calls for.`}
+      status={z ? { status: z.status, label: z.status === "bad" ? "Too humid" : z.status === "warn" ? "Near the limit" : "Dry" } : undefined}
+      cards={zCards} modes={modes} pad={pad} floor={7.5} ring={4.6} levels={[{ crumb: "Stores", hint: "Pick a store to see its air and lots", shot: ZONES_SHOT }]} depth={0} onDepth={() => setZoneId(null)}>
+      <ZonesScene zones={zones} picked={zoneId} onPick={(id) => setZoneId(id === zoneId ? null : id)} />
+    </ExplorerShell>;
+  }
+
   let title = "Ageing", subtitle: string | undefined = "Leaf ages here until its window opens.", status: { status: Status; label: string } | undefined, cards: Card[] = [];
   let eyebrow = "Leaf warehouse";
   const d = query.data;
@@ -82,7 +99,7 @@ export default function WarehouseExplorer({ path, go, role, pad }: ExploreProps)
     }
   }
 
-  return <ExplorerShell eyebrow={eyebrow} levels={levels} depth={depth} onDepth={onDepth} title={title} subtitle={subtitle} status={status} cards={cards} pad={pad} floor={7.5}>
+  return <ExplorerShell eyebrow={eyebrow} levels={levels} depth={depth} onDepth={onDepth} title={title} subtitle={subtitle} status={status} cards={cards} pad={pad} floor={7.5} modes={allowed ? modes : undefined}>
     {aisles.length > 0 && <WarehouseScene aisles={aisles} picked={picked} pick={pick} />}
   </ExplorerShell>;
 }
