@@ -148,3 +148,13 @@ export interface BoardAction {
   place: { at: "farms" | "plant" | "warehouse" | "factory" | "markets"; view: string; path: string[] }; permission: Permission;
 }
 export interface ActionBoardView { actions: BoardAction[]; totalUsd: number; sources: Source[] }
+
+/* GET /api/suppliers */
+/** One supplier's record: a cluster, or a farmer inside it. Scored on what buying and threshing show about their leaf. */
+export interface SupplierScore {
+  id: string; name: string; clusterId: string; kind: "cluster" | "farmer"; deliveries: number; kg: number;
+  moisturePct: number; wetSharePct: number; offGradeSharePct: number; qualityScore: number;
+  threshingLossPct: number | null; factoryWastePct: number | null;
+  score: number; status: Status; statusLabel: string; parts: { label: string; points: number; max: number; detail: string }[]; note: string;
+}
+export interface SupplierView { clusters: SupplierScore[]; farmers: SupplierScore[]; factoryWastePct: number; threshingLossPct: number; sources: Source[] }
