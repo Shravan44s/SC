@@ -46,7 +46,16 @@ export interface LotAgeing {
   plannedFrom: string | null; plannedTo: string | null; proposedFrom: string | null; proposedTo: string | null;
   action: ActionKind; actionLabel: string; reason: string; market: { name: string; usdPerKg: number; valueUsd: number } | null;
 }
-export interface AgeingView { lots: LotAgeing[]; atRiskKg: number; atRiskUsd: number; totalKg: number; grades: { id: string; name: string }[]; sources: Source[] }
+/** A lot that will still hold leaf when its ageing window closes, and what saves the most of it. */
+export interface ShelfLot {
+  id: string; gradeName: string; kg: number; windowCloses: string; daysLeft: number; bookUsdPerKg: number;
+  /** Leaf still in the lot on the day the window closes: on today's plan, and if the lot is used first. */
+  leftOnPlanKg: number; leftIfFirstKg: number; atRiskUsd: number;
+  /** Outlets that take this grade, best net value first. */
+  outlets: { name: string; usdPerKg: number; valueUsd: number }[];
+  advice: "use_first" | "sell" | "use_first_then_sell"; adviceText: string; savedUsd: number;
+}
+export interface AgeingView { lots: LotAgeing[]; atRiskKg: number; atRiskUsd: number; totalKg: number; grades: { id: string; name: string }[]; shelf: ShelfLot[]; sources: Source[] }
 
 /* GET /api/genealogy */
 export type NodeKind = "cluster" | "farmer" | "bale" | "green" | "processed" | "blend";
