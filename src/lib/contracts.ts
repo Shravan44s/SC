@@ -1,0 +1,104 @@
+/**
+ * Response shapes of every API route. Modules return these; screens and scenes read them.
+ * Weights are kg, volumes are million sticks (msticks), shares and rates are percent unless named otherwise.
+ */
+import type { Permission, Role } from "./access";
+
+export type Status = "good" | "warn" | "bad" | "neutral";
+export interface Source { system: string; detail: string }
+export interface Blend { id: string; name: string }
+
+/* GET /api/session */
+export interface SessionView { role: Role; asOf: string }
+
+/* GET /api/overview */
+export type KpiId = "wasteByStage" | "leafAtRisk" | "traceability" | "safetyBreaches" | "procurement" | "attainment" | "materialShortage" | "timeToRootCause";
+export interface Kpi {
+  id: KpiId; label: string; value: number; unit: string; display: string; detail: string; status: Status; statusLabel: string; href: string; permission: Permission; sources: Source[];
+}
+export interface Alert { id: string; severity: Exclude<Status, "good" | "neutral">; title: string; detail: string; action: string; href: string; permission: Permission; module: string }
+export interface OverviewView { asOf: string; kpis: Kpi[]; alerts: Alert[]; network: NetworkView }
+
+/* GET /api/network */
+export type SiteKind = "cluster" | "plant" | "warehouse" | "factory" | "market";
+export interface NetworkSite { id: string; name: string; kind: SiteKind; country: string; lat: number; lng: number; summaryOnly: boolean; status: Status; stats: { label: string; value: string }[]; href: string | null }
+export type FlowStatus = "on_plan" | "at_risk" | "delayed";
+export interface NetworkFlow { id: string; from: string; to: string; kind: "leaf" | "product"; volume: number; unit: "MT" | "M sticks"; /** 0 to 1 within its kind, for line width. */ weight: number; status: FlowStatus; reason: string; summaryOnly: boolean }
+export interface NetworkView { sites: NetworkSite[]; flows: NetworkFlow[]; sources: Source[] }
+
+/* GET /api/demand */
+export interface BlendDemand { blend: Blend; demandKg: number; yieldPct: number; leafNeededKg: number; availableKg: number; offGradeKg: number; gapKg: number; byGrade: { gradeId: string; gradeName: string; sharePct: number; needKg: number; availableKg: number; gapKg: number }[] }
+export interface GradeCover { gradeId: string; gradeName: string; needKg: number; availableKg: number; gapKg: number; kinaxisTargetKg: number; amaxTargetKg: number; amaxLevelKg: number; status: Status; statusLabel: string; breach: ("Kinaxis" | "AMAX")[]; targetsDiffer: boolean }
+export interface DemandView { quarter: { from: string; to: string; label: string }; blends: BlendDemand[]; grades: GradeCover[]; monthly: { month: string; blendId: string; leafKg: number }[]; sources: Source[] }
+
+/* GET /api/ageing */
+export type ActionKind = "use_first" | "transfer" | "other_blend" | "sell" | "hold" | "not_started";
+export interface LotAgeing {
+  id: string; kind: "green" | "processed"; gradeId: string; gradeName: string; offGrade: boolean; blend: Blend | null; origin: string[]; cropYear: number; currentKg: number; valueUsd: number;
+  ageMonths: number; windowOpens: string | null; windowCloses: string | null; daysLeft: number | null; moisturePct: number | null; moistureRange: [number, number];
+  humidityPct: number; tempC: number; warehouse: string; aisle: number; bay: number;
+  score: number | null; parts: { label: string; points: number; max: number; detail: string }[]; status: Status; statusLabel: string;
+  plannedFrom: string | null; plannedTo: string | null; proposedFrom: string | null; proposedTo: string | null;
+  action: ActionKind; actionLabel: string; reason: string; market: { name: string; usdPerKg: number; valueUsd: number } | null;
+}
+export interface AgeingView { lots: LotAgeing[]; atRiskKg: number; atRiskUsd: number; totalKg: number; grades: { id: string; name: string }[]; sources: Source[] }
+
+/* GET /api/genealogy */
+export type NodeKind = "cluster" | "farmer" | "bale" | "green" | "processed" | "blend";
+export interface GraphNode { id: string; kind: NodeKind; label: string; kg: number; detail: string; clusterId: string | null; offGrade?: boolean }
+export interface GraphLink { from: string; to: string; kg: number }
+export interface GenealogyView { nodes: GraphNode[]; links: GraphLink[]; coverage: { tracedKg: number; totalKg: number; pct: number }; sources: Source[] }
+
+/* GET /api/journey?lot=LOT-17   (no lot = all processed lots) */
+export interface JourneyStage { seq: number; name: "Buying" | "Threshing" | "Storage" | "Blending" | "Manufacturing"; inputKg: number; outputKg: number; lossKg: number; lossPct: number; quality: number; /** What is left of every 100 kg bought, after this stage. */ remainingPer100: number; note: string; plannedLoss: boolean }
+export interface JourneyView { lot: string | null; lots: { id: string; label: string }[]; stages: JourneyStage[]; moisture: { date: string; pct: number }[]; sources: Source[] }
+
+/* GET /api/factory?days=30|90|168 */
+export interface LineView {
+  id: string; name: string; status: Status; statusLabel: string; blends: Blend[]; plannedMsticks: number; actualMsticks: number; attainmentPct: number;
+  leafKg: number; plannedLeafKg: number; wasteKg: number; wastePct: number; wasteLimitPct: number; stopMinutes: number;
+  machines: { name: string; kind: "maker" | "packer"; stopMinutes: number; topReason: string | null; status: Status }[];
+}
+export interface FactoryView {
+  factory: string; from: string; to: string; days: number; lines: LineView[]; daily: { day: string; lineId: string; wastePct: number; limitPct: number; msticks: number; plannedMsticks: number }[];
+  /** Waste by shift and by batch for the planned vs actual tables. */
+  shifts: { lineId: string; shift: number; leafKg: number; wastePct: number }[]; batches: { id: string; day: string; lineId: string; blend: string; lots: string[]; leafKg: number; wasteKg: number; wastePct: number; anomaly: boolean }[];
+  sources: Source[];
+}
+/* GET /api/factory/rca?line=L2&days=30 */
+export interface RcaCause { id: "lot" | "restarts" | "other"; label: string; points: number; sharePct: number; evidence: string; lotId: string | null }
+export interface RcaView {
+  line: { id: string; name: string }; from: string; to: string; overLimit: boolean; wastePct: number; limitPct: number; excessPoints: number; excessKg: number; causes: RcaCause[];
+  lot: { id: string; gradeName: string; moisturePct: number; moistureRange: [number, number]; clusterNames: string[]; farmers: { id: string; name: string; clusterId: string; kg: number; moisturePct: number }[]; farmerCount: number; ratePctWith: number; ratePctWithout: number; batchesWith: number; batchesWithout: number } | null;
+  detectedOn: string | null; explainedOn: string | null; daysToRootCause: number | null; actions: string[]; narrative: Narrative; sources: Source[];
+}
+
+/* GET /api/execution?days=30|90|168 */
+export interface PlanRow { id: string; name: string; plan: number; actual: number; gap: number; attainmentPct: number; status: Status; statusLabel: string }
+export interface ExecutionView {
+  from: string; to: string; factory: PlanRow; lines: PlanRow[]; skus: PlanRow[]; /** Shipments against demand, last full month. */ markets: PlanRow[]; marketMonth: string;
+  /** The same month split by region and SKU. `market` matches a `markets` row name. */
+  marketSkus: { market: string; skuId: string; name: string; blend: Blend; plan: number; actual: number; attainmentPct: number; status: Status; statusLabel: string }[];
+  causes: { id: string; label: string; lineId: string | null; msticks: number; points: number; detail: string }[]; weekly: { week: string; plan: number; actual: number }[]; narrative: Narrative; sources: Source[];
+}
+
+/* GET /api/materials */
+export interface MaterialRow {
+  id: string; name: string; type: string; unit: string; stock: number; onOrder: number; need30: number; dailyUse: number; coverDays: number; /** True when stock outlasts the planning horizon. */ beyondHorizon: boolean;
+  runsOutOn: string | null; nextPo: { id: string; qty: number; dueOn: string; supplier: string } | null; shortDays: number; status: Status; statusLabel: string; action: string;
+  obsolete: { on: string; replacedBy: string; reason: string; needUntil: number; leftover: number; leftoverUsd: number; extraDaysToUse: number; recommendation: string } | null;
+  projection: { day: string; stock: number }[];
+}
+export interface MaterialsView { horizonTo: string; materials: MaterialRow[]; stamps: MaterialRow; shortageDays: number; obsoleteUsd: number; sources: Source[] }
+
+/* GET /api/sync, POST /api/sync */
+export interface SyncView {
+  mode: "fixture" | "postgres" | "http"; modeLabel: string; readOnly: true; canRun: boolean; lastSuccessAt: string | null; nextRunInMinutes: number;
+  kinaxis: { operation: string; label: string; rows: number; at: string; durationMs: number; ok: boolean; error: string | null }[]; log: { id: number; at: string; operation: string; transport: string; rows: number; durationMs: number; ok: boolean; error: string | null }[];
+  sources: { source: string; at: string; rows: number; illustrative: boolean }[];
+}
+
+/* AI */
+export interface Narrative { text: string; by: "ai" | "template" }
+/* POST /api/assistant { question } ; GET /api/summary -> Narrative & { sources } */
+export interface AssistantAnswer { answer: string; by: "ai" | "template"; table: { columns: string[]; rows: (string | number | null)[][] } | null; sql: string | null; sources: Source[]; href: string | null }

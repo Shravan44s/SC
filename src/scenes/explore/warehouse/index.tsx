@@ -1,0 +1,87 @@
+"use client";
+import { useCallback, useEffect, useMemo, useRef } from "react";
+import { can } from "@/lib/access";
+import { useApi } from "@/lib/api";
+import type { AgeingView, LotAgeing, Status } from "@/lib/contracts";
+import { day, int, mt, pct, usd } from "@/lib/format";
+import { ExplorerShell, type Card, type Level } from "../shell";
+import type { ExploreProps } from "../types";
+import { aislesOf, readPath, worst } from "./aisles";
+import { KG_CASE, stackOf } from "./layout";
+import { WarehouseScene, daysText, type Picked } from "./scene";
+
+/** Shots sit right of centre: the panel covers the right of the canvas, so the podium should read left of the middle. */
+const SHOTS: Level["shot"][] = [
+  { pos: [2, 7.4, 10.6], target: [2, 0.2, 0.3] },
+  { pos: [1.4, 4, 9.4], target: [1.4, 0.7, 0] },
+  { pos: [2.6, 3.4, 9], target: [1.1, 0.8, 1.4] },
+  { pos: [1.4, 3.3, 8.6], target: [1.1, 0.95, 1.3] },
+];
+const NO_LOTS: LotAgeing[] = [];
+/** The worst status in a set, with the API's own words for it. */
+const headline = (lots: LotAgeing[]): { status: Status; label: string } | undefined => { const s = worst(lots), l = lots.find((x) => x.status === s); return l && { status: s, label: l.statusLabel }; };
+
+/** Leaf warehouse: aisles → aisle → lot → case. */
+export default function WarehouseExplorer({ path, go, role, pad }: ExploreProps) {
+  const allowed = can(role, "ageing");
+  const query = useApi<AgeingView>(allowed ? "/api/ageing" : null);
+  const lots = query.data?.lots ?? NO_LOTS;
+  const aisles = useMemo(() => aislesOf(lots), [lots]);
+  const at = useMemo(() => readPath(lots, path), [lots, path]);
+
+  // Older links name a lot straight after the stop. Move them onto its aisle once, without waiting for a click.
+  const moved = useRef<string | null>(null), legacy = at.legacy?.join("/") ?? null;
+  useEffect(() => { if (legacy && moved.current !== legacy) { moved.current = legacy; go(legacy.split("/")); } }, [legacy, go]);
+
+  const aisle = aisles.find((a) => a.id === at.aisleId) ?? null, lot = aisle?.lots.find((l) => l.id === at.lotId) ?? null;
+  const stack = useMemo(() => (lot ? stackOf(lot.currentKg) : null), [lot]);
+  const n = at.caseId ? Number(/^case-(\d+)$/.exec(at.caseId)?.[1] ?? 0) : 0, caseIdx = stack && n >= 1 && n <= stack.n ? n - 1 : null;
+  const depth = !aisle ? 0 : !lot ? 1 : caseIdx === null ? 2 : 3;
+  const ids = useMemo(() => [aisle?.id, lot?.id, caseIdx === null ? undefined : `case-${caseIdx + 1}`].filter((x): x is string => !!x), [aisle, lot, caseIdx]);
+  const onDepth = useCallback((d: number) => go(ids.slice(0, d)), [go, ids]);
+  const pick = useMemo(() => ({
+    onAisle: (id: string) => go([id]),
+    onLot: (id: string) => aisle && go([aisle.id, id]),
+    onCase: (i: number) => aisle && lot && go([aisle.id, lot.id, `case-${i + 1}`]),
+  }), [go, aisle, lot]);
+  const picked = useMemo<Picked>(() => ({ aisle, lot, caseIdx, depth }), [aisle, lot, caseIdx, depth]);
+
+  const levels: Level[] = [
+    { crumb: "Ageing", hint: "Click an aisle to walk along it", shot: SHOTS[0]! },
+    { crumb: aisle?.id ?? "Aisle", hint: `Click a lot to bring it forward · one case is about ${mt(KG_CASE)}`, shot: SHOTS[1]! },
+    { crumb: lot?.id ?? "Lot", hint: "Click a case to open it", shot: SHOTS[2]! },
+    { crumb: caseIdx === null ? "Case" : `Case ${caseIdx + 1}`, hint: "The tubes are the store and the leaf; the bars are the risk score", shot: SHOTS[3]! },
+  ];
+
+  let title = "Ageing", subtitle: string | undefined = "Leaf ages here until its window opens.", status: { status: Status; label: string } | undefined, cards: Card[] = [];
+  let eyebrow = "Leaf warehouse";
+  const d = query.data;
+  if (!allowed) subtitle = "Your role does not include lot ageing.";
+  else if (query.error) subtitle = query.error.message;
+  else if (!d) subtitle = "Loading lots…";
+  else if (depth === 0) {
+    status = d.atRiskKg > 0 ? headline(lots) : undefined;
+    cards = [{ label: "In stock", value: mt(d.totalKg) }, { label: "At risk", value: mt(d.atRiskKg) }, { label: "At risk value", value: usd(d.atRiskUsd) }, { label: "Aisles", value: int(aisles.length) }];
+  } else if (aisle && depth === 1) {
+    const ageing = aisle.lots.filter((l) => l.daysLeft !== null), soon = ageing.length ? Math.min(...ageing.map((l) => l.daysLeft!)) : null;
+    eyebrow = `Leaf warehouse · ${aisle.warehouse}`; title = aisle.label; subtitle = `${aisle.lots.length} ${aisle.lots.length === 1 ? "lot" : "lots"}, ${mt(aisle.kg)}`; status = headline(aisle.lots);
+    cards = [{ label: "In aisle", value: mt(aisle.kg) }, { label: "At risk", value: mt(aisle.atRiskKg) }, ...(soon !== null ? [{ label: "Soonest close", value: `${int(soon)} days` }] : [])];
+  } else if (aisle && lot && stack) {
+    eyebrow = `${aisle.warehouse} · ${aisle.id === "R" ? "floor" : `aisle ${aisle.id}`} · bay ${lot.bay}`; status = { status: lot.status, label: lot.statusLabel };
+    const m = lot.moisturePct === null ? "No sample" : `${pct(lot.moisturePct)} (${lot.moistureRange[0]} to ${lot.moistureRange[1]}%)`;
+    if (depth === 2) {
+      title = lot.id; subtitle = `${lot.gradeName} · ${lot.actionLabel}`;
+      cards = [{ label: "Grade", value: lot.gradeName }, { label: "Stock", value: mt(lot.currentKg) }, { label: "Value", value: usd(lot.valueUsd) },
+        { label: "Window opens", value: lot.windowOpens ? day(lot.windowOpens) : "Not set" }, { label: "Window closes", value: lot.windowCloses ? day(lot.windowCloses) : "Not set" },
+        { label: "Days left", value: lot.daysLeft === null ? "Not started" : int(lot.daysLeft) }, { label: "Action", value: lot.actionLabel }, { label: "Moisture", value: m },
+        { label: "Humidity", value: pct(lot.humidityPct, 0) }, { label: "Temperature", value: `${lot.tempC} °C` }];
+    } else {
+      title = `Case ${caseIdx! + 1}`; subtitle = `${lot.id}, one of ${stack.n} cases of ${lot.gradeName.toLowerCase()} · ${daysText(lot)}`;
+      cards = [{ label: "Moisture", value: m }, { label: "Humidity", value: pct(lot.humidityPct, 0) }, { label: "Temperature", value: `${lot.tempC} °C` }, ...(lot.score !== null ? [{ label: "Risk score", value: `${int(lot.score)} of 100` }] : [])];
+    }
+  }
+
+  return <ExplorerShell eyebrow={eyebrow} levels={levels} depth={depth} onDepth={onDepth} title={title} subtitle={subtitle} status={status} cards={cards} pad={pad} floor={7.5}>
+    {aisles.length > 0 && <WarehouseScene aisles={aisles} picked={picked} pick={pick} />}
+  </ExplorerShell>;
+}

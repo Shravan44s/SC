@@ -1,0 +1,67 @@
+@import "tailwindcss";
+@import "@fontsource-variable/hanken-grotesk";
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+@custom-variant wall (@media (width >= 1920px));
+
+/* Light and dark share names. Scenes and charts read the same variables through useTokens(). */
+:root {
+  color-scheme: light;
+  --bg: #eef0f3; --surface: #ffffff; --surface-2: #f5f6f8; --raised: #ffffff; --line: #dcdfe5; --line-strong: #b9bfca;
+  --ink: #151a23; --ink-2: #4a5261; --ink-3: #626b7b;
+  --accent: #2f55d4; --accent-ink: #ffffff; --accent-soft: #e6ebfb;
+  --good: #16794a; --warn: #9a5b00; --bad: #c22f2f; --good-soft: #e0f3e9; --warn-soft: #fbecd2; --bad-soft: #fbe4e3;
+  /* Brighter status fills for marks on charts and in 3D, always next to a label or icon. */
+  --good-mark: #2a9d66; --warn-mark: #d58512; --bad-mark: #d9423f;
+  --series-1: #2f55d4; --series-2: #0f8a8a; --series-3: #a2559c; --leaf: #b98339; --leaf-deep: #86592a;
+  --scene-bg: #dfe4ea; --scene-ground: #cdd4dc; --scene-grid: #b4bdc9; --scene-structure: #8b96a5; --scene-machine: #f2f4f7; --scene-light: #ffffff; --scene-fill: #c9d6f2;
+  --ocean: #cfd9e6; --land: #93a3b8; --land-edge: #6f8199;
+  --glass: rgb(255 255 255 / 0.95); --glass-line: rgb(21 26 35 / 0.1);
+  --shadow: 0 1px 2px rgb(21 26 35 / 0.05), 0 8px 24px -12px rgb(21 26 35 / 0.18);
+}
+[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0c0f14; --surface: #141922; --surface-2: #1a202b; --raised: #1d2430; --line: #2a3240; --line-strong: #465166;
+  --ink: #eef1f6; --ink-2: #b3bccb; --ink-3: #8f9aad;
+  --accent: #86a4ff; --accent-ink: #0c1330; --accent-soft: #1d2848;
+  --good: #57cf95; --warn: #f0b14c; --bad: #ff837c; --good-soft: #14301f; --warn-soft: #362710; --bad-soft: #3b1b1b;
+  --good-mark: #3fbf82; --warn-mark: #eda63a; --bad-mark: #f2605a;
+  --series-1: #7c9bff; --series-2: #33b3ae; --series-3: #cf84c8; --leaf: #d3a05a; --leaf-deep: #a06f37;
+  --scene-bg: #0d1118; --scene-ground: #151b25; --scene-grid: #2a3444; --scene-structure: #556175; --scene-machine: #aab4c4; --scene-light: #dfe8ff; --scene-fill: #33477a;
+  --ocean: #111a28; --land: #35486a; --land-edge: #5f7aa8;
+  --glass: rgb(20 25 34 / 0.94); --glass-line: rgb(255 255 255 / 0.1);
+  --shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 12px 32px -16px rgb(0 0 0 / 0.7);
+}
+@theme inline {
+  --font-sans: "Hanken Grotesk Variable", system-ui, sans-serif;
+  --color-bg: var(--bg); --color-surface: var(--surface); --color-surface-2: var(--surface-2); --color-raised: var(--raised); --color-line: var(--line); --color-line-strong: var(--line-strong);
+  --color-ink: var(--ink); --color-ink-2: var(--ink-2); --color-ink-3: var(--ink-3);
+  --color-accent: var(--accent); --color-accent-ink: var(--accent-ink); --color-accent-soft: var(--accent-soft);
+  --color-good: var(--good); --color-warn: var(--warn); --color-bad: var(--bad); --color-good-soft: var(--good-soft); --color-warn-soft: var(--warn-soft); --color-bad-soft: var(--bad-soft);
+  --color-good-mark: var(--good-mark); --color-warn-mark: var(--warn-mark); --color-bad-mark: var(--bad-mark);
+  --color-series-1: var(--series-1); --color-series-2: var(--series-2); --color-series-3: var(--series-3); --color-leaf: var(--leaf);
+  --radius-card: 14px; --radius-control: 9px;
+}
+/* Type and spacing scale together on wall displays because everything is in rem. */
+html { font-size: 100%; }
+@media (width >= 1920px) { html { font-size: 112.5%; } }
+@media (width >= 2880px) { html { font-size: 162.5%; } }
+body { background: var(--bg); color: var(--ink); font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+button, select, [role="button"] { cursor: pointer; }
+table { font-variant-numeric: tabular-nums; }
+@utility card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-card); }
+@utility glass { background: var(--glass); border: 1px solid var(--glass-line); border-radius: var(--radius-card); box-shadow: var(--shadow); }
+@keyframes skeleton { 50% { opacity: 0.55; } }
+@keyframes fade-up { from { opacity: 0; transform: translateY(4px); } }
+@utility fade-up { animation: fade-up 0.28s cubic-bezier(0.22, 1, 0.36, 1) both; }
+@keyframes fade-in { from { opacity: 0; } }
+@utility fade-in { animation: fade-in 0.6s ease-out both; }
+/* Entering a stop is one move: the valley camera flies into the site, the valley zooms past and blurs away,
+   and the stop's studio settles in as its own camera glides down. Leaving drops these and the valley eases back. */
+@keyframes dive-past { 0%, 45% { opacity: 1; transform: none; filter: none; } to { opacity: 0; transform: scale(1.18); filter: blur(8px); } }
+@utility dive-past { animation: dive-past 1.6s cubic-bezier(0.55, 0, 0.35, 1) both; }
+@keyframes stop-in { from { opacity: 0; transform: scale(0.94); filter: blur(6px); } }
+@utility stop-in { animation: stop-in 1s cubic-bezier(0.22, 1, 0.36, 1) 0.75s both; }
+@utility skeleton { background: var(--surface-2); border-radius: 8px; animation: skeleton 1.4s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; } }
+@media (prefers-reduced-transparency: reduce) { :root, [data-theme="dark"] { --glass: var(--surface); } }
