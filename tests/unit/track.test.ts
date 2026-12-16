@@ -40,3 +40,16 @@ describe("track", () => {
   });
   it("returns null for an unknown id", async () => { expect(await getTrack("NOPE-1")).toBeNull(); });
 });
+
+describe("action board", () => {
+  it("ranks actions by value and keeps each role to what it may see", async () => {
+    const { getActions } = await import("@/server/modules/actions");
+    const { can, ROLES } = await import("@/lib/access");
+    const exec = await getActions("executive");
+    expect(exec.actions.length).toBeGreaterThan(3);
+    expect(exec.actions.map((a) => a.valueUsd)).toEqual([...exec.actions.map((a) => a.valueUsd)].sort((a, b) => b - a));
+    expect(new Set(exec.actions.map((a) => a.area))).toEqual(new Set(["ageing", "waste", "materials", "cover"]));
+    expect(exec.actions.some((a) => a.id === "waste:L2")).toBe(true);
+    for (const role of ROLES) expect((await getActions(role)).actions.every((a) => can(role, a.permission))).toBe(true);
+  });
+});

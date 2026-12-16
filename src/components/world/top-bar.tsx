@@ -1,5 +1,5 @@
 "use client";
-import { Box, ChevronRight, Database, LogOut, Map as MapIcon, MessageSquareText, MoreHorizontal, Moon, Route, Sun } from "lucide-react";
+import { Box, ChevronRight, ListChecks, Database, LogOut, Map as MapIcon, MessageSquareText, MoreHorizontal, Moon, Route, Sun } from "lucide-react";
 import { DropdownMenu as M } from "radix-ui";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui";
@@ -8,6 +8,7 @@ import { cn } from "@/lib/cn";
 import { STOP_INFO, isStop, type Where } from "@/lib/places";
 import type { useView3d } from "@/scenes/shared/scene-frame";
 import { usePrefs } from "@/store/prefs";
+import { ActionsSheet } from "./actions";
 import { SyncSheet } from "./sync-sheet";
 
 const itemCls = "flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-3 text-sm outline-none data-[highlighted]:bg-surface-2 md:min-h-10";
@@ -16,6 +17,7 @@ const itemCls = "flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-3
 export function TopBar({ role, where, go, view3d, itemName }: { role: Role; where: Where; go: (w: Partial<Where>) => void; view3d: ReturnType<typeof useView3d>; itemName: string | null }) {
   const { theme, setTheme, followSystem, setAssistantOpen, setTrackOpen } = usePrefs();
   const [sync, setSync] = useState(false);
+  const [actions, setActions] = useState(false);
   useEffect(() => { const m = matchMedia("(prefers-color-scheme: dark)"); const on = () => followSystem(m.matches ? "dark" : "light"); m.addEventListener("change", on); return () => m.removeEventListener("change", on); }, [followSystem]);
   const signOut = async () => { await fetch("/api/session", { method: "DELETE" }); location.assign(new URL("/signin", location.origin)); };
   const { at, item } = where;
@@ -32,6 +34,7 @@ export function TopBar({ role, where, go, view3d, itemName }: { role: Role; wher
     <p className="px-2 text-xs text-ink-2 max-md:hidden">Illustrative data, not BAT data</p>
     {view3d.why && <p role="status" className="px-2 text-xs text-ink-2 max-lg:hidden">{view3d.why}</p>}
     {view3d.available && <Button variant="ghost" onClick={view3d.toggle} className="px-3" aria-label={view3d.show3d ? "Show the 2D map" : "Show the 3D view"}>{view3d.show3d ? <MapIcon className="size-5" aria-hidden /> : <Box className="size-5" aria-hidden />}<span>{view3d.show3d ? "2D" : "3D"}</span></Button>}
+    <Button variant="ghost" onClick={() => setActions(true)} aria-label="Action board" className="px-3"><ListChecks className="size-5" aria-hidden /><span className="max-sm:hidden">Actions</span></Button>
     {can(role, "genealogy") && <Button variant="ghost" onClick={() => setTrackOpen(true)} aria-label="Track an item" className="px-3"><Route className="size-5" aria-hidden /><span className="max-sm:hidden">Track</span></Button>}
     <Button variant="ghost" onClick={() => setAssistantOpen(true)} aria-label="Ask the assistant" className="px-3"><MessageSquareText className="size-5" aria-hidden /><span className="max-sm:hidden">Ask</span></Button>
     <M.Root><M.Trigger asChild><Button variant="ghost" size="icon" aria-label="More"><MoreHorizontal className="size-5" aria-hidden /></Button></M.Trigger>
@@ -42,5 +45,6 @@ export function TopBar({ role, where, go, view3d, itemName }: { role: Role; wher
         <M.Item className={itemCls} onSelect={signOut}><LogOut className="size-4" aria-hidden />Sign out</M.Item>
       </M.Content></M.Portal></M.Root>
     <SyncSheet open={sync} onOpenChange={setSync} />
+    <ActionsSheet open={actions} onOpenChange={setActions} go={go} />
   </header>;
 }

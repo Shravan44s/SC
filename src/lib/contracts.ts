@@ -126,3 +126,12 @@ export interface TrackView {
   keptPer100: number | null; sources: Source[];
 }
 export interface TrackItem { id: string; kind: TrackKind; label: string; detail: string }
+
+/* GET /api/actions   (filtered to the caller's role) */
+export type ActionArea = "ageing" | "waste" | "materials" | "cover";
+/** One thing to do, with the money it protects or recovers and how that figure is worked out. */
+export interface BoardAction {
+  id: string; area: ActionArea; title: string; step: string; why: string; valueUsd: number; basis: string; status: Status; due: string | null;
+  place: { at: "farms" | "plant" | "warehouse" | "factory" | "markets"; view: string; path: string[] }; permission: Permission;
+}
+export interface ActionBoardView { actions: BoardAction[]; totalUsd: number; sources: Source[] }
