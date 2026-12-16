@@ -17,7 +17,7 @@ export function TopBar({ role, where, go, view3d, itemName }: { role: Role; wher
   const { theme, setTheme, followSystem, setAssistantOpen } = usePrefs();
   const [sync, setSync] = useState(false);
   useEffect(() => { const m = matchMedia("(prefers-color-scheme: dark)"); const on = () => followSystem(m.matches ? "dark" : "light"); m.addEventListener("change", on); return () => m.removeEventListener("change", on); }, [followSystem]);
-  const signOut = async () => { await fetch("/api/session", { method: "DELETE" }); location.assign("/signin"); };
+  const signOut = async () => { await fetch("/api/session", { method: "DELETE" }); location.assign(new URL("/signin", location.origin)); };
   const { at, item } = where;
   const crumbs: { label: string; to: Partial<Where> }[] = [{ label: "World", to: {} }];
   if (at !== "world") crumbs.push({ label: "Brazil", to: { at: "valley" } });

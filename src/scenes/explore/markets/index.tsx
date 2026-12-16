@@ -1,17 +1,17 @@
 "use client";
 import { useFrame } from "@react-three/fiber";
 import { useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
-import { Color, Vector3, type Group } from "three";
+import { Color, type Group } from "three";
 import { can } from "@/lib/access";
 import { useApi } from "@/lib/api";
 import type { ExecutionView } from "@/lib/contracts";
 import { int, month, msticks, pct } from "@/lib/format";
 import { useTokens } from "@/lib/tokens";
-import { statusColor, useFly, type Shot } from "../kit";
+import { statusColor, useFly } from "../kit";
 import { ExplorerShell, type Card, type Level } from "../shell";
-import type { ExploreProps, Pad } from "../types";
+import type { ExploreProps } from "../types";
 import { Cigarette } from "./cigarette";
-import { Docks, Lineup, casesFor, lineupX, type Dock, type SkuRow } from "./docks";
+import { Docks, Lineup, casesFor, lineupX, rowWidth, type Dock, type SkuRow } from "./docks";
 import {
   CASE_ON_PALLET, CASE_PARK, CASE_SLOTS, CASE_SPOT, CIG_QUAT, CIG_SLOTS, HERO_IN_PACK, HERO_SPOT, OUTER_IN_CASE, OUTER_PARK, OUTER_SLOTS, OUTER_SPOT,
   PACK_PARK, PACK_QUAT, PACK_SLOTS, PACK_SPOT, PALLET_PARK, PALLET_SPOT, PER, SHOTS, STICKS,
@@ -49,16 +49,6 @@ function resolve(path: string[], docks: Dock[], d: ExecutionView | undefined) {
   return { region, skus, max, sku, cases, caseN, outerN, packN, cigN, depth };
 }
 type At = ReturnType<typeof resolve>;
-
-/** Moves the camera sideways so the subject sits in the part of the canvas the side panel leaves free. */
-function framed(shot: Shot, pad: Pad): Shot {
-  if (typeof window === "undefined" || !pad.right) return shot;
-  const w = window.innerWidth, h = Math.max(1, window.innerHeight - pad.top - pad.bottom);
-  const p = new Vector3(...shot.pos), t = new Vector3(...shot.target), fwd = t.clone().sub(p), dist = fwd.length();
-  const right = fwd.cross(new Vector3(0, 1, 0)).normalize(), half = dist * Math.tan((38 / 2) * (Math.PI / 180)) * (w / h);
-  const move = right.multiplyScalar(((pad.right / w) * half) * 0.9);
-  return { pos: p.add(move).toArray(), target: t.add(move).toArray() };
-}
 
 type FlyOpts = Parameters<typeof useFly>[1];
 /**
@@ -125,7 +115,9 @@ export default function Explorer({ path, go, role, data, pad }: ExploreProps) {
     return (id: string) => `#${new Color(t.accent).offsetHSL((Math.max(0, ids.indexOf(id)) / Math.max(1, ids.length)) * 0.6 - 0.1, -0.05, t.dark ? -0.04 : 0).getHexString()}`;
   }, [d, t]);
 
-  const levels: Level[] = useMemo(() => (d ? CRUMBS : CRUMBS.slice(0, 1)).map((crumb, i) => ({ crumb, hint: HINTS[i]!, shot: framed({ pos: SHOTS[i]!.pos, target: SHOTS[i]!.target }, pad) })), [d, pad]);
+  // The region's pallets stand in one row. Keep the whole row in sight, with room for the labels at either end, however narrow the free area is.
+  const rowOf = (at.region ? at : held).skus.length;
+  const levels: Level[] = (d ? CRUMBS : CRUMBS.slice(0, 1)).map((crumb, i) => ({ crumb, hint: HINTS[i]!, shot: i === 1 && rowOf ? { ...SHOTS[i]!, fit: rowWidth(rowOf) } : SHOTS[i]! }));
 
   const r = at.region?.id ? docks.find((x) => x.id === at.region!.id)?.row ?? null : null, s = at.sku;
   const shipped = d ? d.markets.reduce((a, m) => a + m.actual, 0) : 0, demand = d ? d.markets.reduce((a, m) => a + m.plan, 0) : 0;

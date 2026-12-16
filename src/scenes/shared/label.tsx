@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "re
 import { createRoot, type Root } from "react-dom/client";
 import { Vector3, type Object3D } from "three";
 import { cn } from "@/lib/cn";
-import { labelArea } from "./label-area";
+import { labelAreaFor } from "./label-area";
 import type { Vec3 } from "./scene-canvas";
 
 interface Entry { el: HTMLDivElement; anchor: Object3D | null; w: number; h: number; priority: number; order: number }
@@ -47,15 +47,20 @@ export function Label({ position, children, className, interactive, priority = 0
     // The first label places them all, so overlaps are settled once per frame.
     if (!set || set.values().next().value !== entry) return;
     camera.updateMatrixWorld();
+    const area = labelAreaFor(host);
     const taken: [number, number, number, number][] = [];
     for (const e of [...set].sort((a, b) => b.priority - a.priority || a.order - b.order)) {
       if (!e.anchor) continue;
       e.anchor.getWorldPosition(v).project(camera);
       const sx = (v.x * 0.5 + 0.5) * size.width, sy = (-v.y * 0.5 + 0.5) * size.height;
-      const maxX = size.width - labelArea.right, maxY = size.height - labelArea.bottom, minY = labelArea.top;
+      const maxX = size.width - area.right, maxY = size.height - area.bottom, minY = area.top;
       const inView = v.z < 1 && sx > -20 && sx < maxX + 20 && sy > minY - 20 && sy < maxY + 20 && e.w > 0;
-      const left = Math.round(Math.max(6, Math.min(maxX - e.w - 6, sx - e.w / 2))), top = Math.round(Math.max(minY + 6, Math.min(maxY - e.h - 6, sy - e.h / 2)));
-      const clear = inView && taken.every(([l, t, r, b]) => left >= r || left + e.w <= l || top >= b || top + e.h <= t);
+      let left = Math.round(Math.max(6, Math.min(maxX - e.w - 6, sx - e.w / 2)));
+      const top = Math.round(Math.max(minY + 6, Math.min(maxY - e.h - 6, sy - e.h / 2)));
+      // Keep clear of the title and fact cards in the top-left corner: step right of them, or hide if that runs off the free area.
+      let roomy = true;
+      if (area.left > 0 && top < area.leftBottom && left < area.left + 6) { left = Math.round(area.left + 6); roomy = left + e.w + 6 <= maxX; }
+      const clear = inView && roomy && taken.every(([l, t, r, b]) => left >= r || left + e.w <= l || top >= b || top + e.h <= t);
       if (clear) taken.push([left - 4, top - 4, left + e.w + 4, top + e.h + 4]);
       e.el.style.visibility = clear ? "visible" : "hidden"; e.el.style.opacity = clear ? "1" : "0";
       e.el.style.transform = `translate(${left}px,${top}px)`;

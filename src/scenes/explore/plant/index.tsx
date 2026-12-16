@@ -7,7 +7,7 @@ import type { JourneyView } from "@/lib/contracts";
 import { day, dec1, int, kg, mt, pct } from "@/lib/format";
 import { STOP_INFO } from "@/lib/places";
 import { useTokens } from "@/lib/tokens";
-import { statusColor, type Shot, type V3 } from "../kit";
+import { statusColor } from "../kit";
 import { ExplorerShell, type Card, type Level } from "../shell";
 import type { ExploreProps } from "../types";
 import { stageId, useLotRows } from "./data";
@@ -27,17 +27,6 @@ function Moisture({ points }: { points: JourneyView["moisture"] }) {
     <p className="flex justify-between text-[0.6875rem] tabular-nums text-ink-3"><span>{day(points[0]!.date)}</span><span>{day(last.date)}</span></p>
     <p className="sr-only">{points.map((p) => `${day(p.date)}: ${pct(p.pct)}`).join(", ")}</p>
   </figure>;
-}
-
-/**
- * Slides a shot sideways so its subject sits in the middle of what the side panel leaves visible,
- * not in the middle of the whole canvas. 38° is the shell's field of view.
- */
-function framed(pos: V3, target: V3, pad: ExploreProps["pad"]): Shot {
-  const w = typeof window === "undefined" ? 1 : window.innerWidth, h = typeof window === "undefined" ? 1 : window.innerHeight;
-  const d = Math.hypot(pos[0] - target[0], pos[1] - target[1], pos[2] - target[2]);
-  const shift = 0.85 * (pad.right / w / 2) * 2 * d * Math.tan((19 * Math.PI) / 180) * (w / h);
-  return { pos: [pos[0] + shift, pos[1], pos[2]], target: [target[0] + shift, target[1], target[2]] };
 }
 
 /** Threshing plant: every processed lot → one lot through its five stages → one stage's output against its loss. */
@@ -66,9 +55,9 @@ export default function Explorer({ path, go, role, data, pad }: ExploreProps) {
   const label = lots?.find((l) => l.id === lotId)?.label;
 
   const levels: Level[] = [
-    { crumb: "All lots", hint: "Pick a lot's stack to follow its leaf through every stage", shot: framed([0, 5.8, 11.6], [0, 1.1, -0.3], pad) },
-    { crumb: lotId ?? "Lot", hint: "Pick a stage to see what came out and what was lost", shot: framed([0, 3.6, 12.6], [0, 2.0, 0], pad) },
-    { crumb: picked?.name ?? "Stage", hint: "Kept on the left, lost on the right", shot: framed([0.7, 3.4, 10.4], [0.1, 1.25, 1.5], pad) },
+    { crumb: "All lots", hint: "Pick a lot's stack to follow its leaf through every stage", shot: { pos: [0, 5.8, 11.6], target: [0, 1.1, -0.3] } },
+    { crumb: lotId ?? "Lot", hint: "Pick a stage to see what came out and what was lost", shot: { pos: [0, 3.6, 12.6], target: [0, 2.0, 0] } },
+    { crumb: picked?.name ?? "Stage", hint: "Kept on the left, lost on the right", shot: { pos: [0.7, 3.4, 10.4], target: [0.1, 1.25, 1.5] } },
   ];
   const onDepth = (d: number) => go(path.slice(0, d));
   const eyebrow = STOP_INFO.plant.label;

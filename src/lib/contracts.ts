@@ -36,7 +36,8 @@ export type ActionKind = "use_first" | "transfer" | "other_blend" | "sell" | "ho
 export interface LotAgeing {
   id: string; kind: "green" | "processed"; gradeId: string; gradeName: string; offGrade: boolean; blend: Blend | null; origin: string[]; cropYear: number; currentKg: number; valueUsd: number;
   ageMonths: number; windowOpens: string | null; windowCloses: string | null; daysLeft: number | null; moisturePct: number | null; moistureRange: [number, number];
-  humidityPct: number; tempC: number; warehouse: string; aisle: number; bay: number;
+  /** Store humidity, and the most a dry store allows: above it the lot is flagged to move. */
+  humidityPct: number; humidityMaxPct: number; tempC: number; warehouse: string; aisle: number; bay: number;
   score: number | null; parts: { label: string; points: number; max: number; detail: string }[]; status: Status; statusLabel: string;
   plannedFrom: string | null; plannedTo: string | null; proposedFrom: string | null; proposedTo: string | null;
   action: ActionKind; actionLabel: string; reason: string; market: { name: string; usdPerKg: number; valueUsd: number } | null;
@@ -45,7 +46,9 @@ export interface AgeingView { lots: LotAgeing[]; atRiskKg: number; atRiskUsd: nu
 
 /* GET /api/genealogy */
 export type NodeKind = "cluster" | "farmer" | "bale" | "green" | "processed" | "blend";
-export interface GraphNode { id: string; kind: NodeKind; label: string; kg: number; detail: string; clusterId: string | null; offGrade?: boolean }
+/** What a bale card records, as fields. Only on bale nodes. */
+export interface BaleCard { bales: number; grade: string; moisturePct: number; boughtOn: string }
+export interface GraphNode { id: string; kind: NodeKind; label: string; kg: number; detail: string; clusterId: string | null; offGrade?: boolean; bale?: BaleCard }
 export interface GraphLink { from: string; to: string; kg: number }
 export interface GenealogyView { nodes: GraphNode[]; links: GraphLink[]; coverage: { tracedKg: number; totalKg: number; pct: number }; sources: Source[] }
 

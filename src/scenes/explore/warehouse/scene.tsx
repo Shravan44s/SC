@@ -183,8 +183,8 @@ function Timeline({ lot, on }: { lot: LotAgeing; on: boolean }) {
   </group>;
 }
 
-/** A glass tube filled to the reading, with the allowed band behind it when there is one. */
-function Gauge({ x, z, value, min, max, band, color, title, text, on }: { x: number; z: number; value: number | null; min: number; max: number; band?: readonly [number, number]; color: string; title: string; text: string; on: boolean }) {
+/** A glass tube filled to the reading, with the allowed band behind it when there is one, and a ring at an upper limit. */
+function Gauge({ x, z, value, min, max, band, limit, color, title, text, on }: { x: number; z: number; value: number | null; min: number; max: number; band?: readonly [number, number]; limit?: number; color: string; title: string; text: string; on: boolean }) {
   const t = useTokens(), H = 1.5, at = (v: number) => MathUtils.clamp((v - min) / (max - min), 0, 1) * H, fill = value === null ? 0.001 : Math.max(0.02, at(value));
   return <group position={[x, 0, z]}>
     <Grow on={on} axis="all">
@@ -192,6 +192,7 @@ function Gauge({ x, z, value, min, max, band, color, title, text, on }: { x: num
       <Grow on={on}>
         {band && <mesh position={[0, 0.06 + (at(band[0]) + at(band[1])) / 2, -0.15]} raycast={skip}><boxGeometry args={[0.36, at(band[1]) - at(band[0]), 0.02]} /><meshBasicMaterial color={t["good-mark"]} transparent opacity={0.45} toneMapped={false} /></mesh>}
         <mesh position-y={fill / 2 + 0.06} raycast={skip}><cylinderGeometry args={[0.085, 0.085, fill, 20]} /><meshStandardMaterial color={color} roughness={0.4} /></mesh>
+        {limit !== undefined && <mesh position-y={0.06 + at(limit)} rotation-x={Math.PI / 2} raycast={skip}><torusGeometry args={[0.135, 0.012, 8, 32]} /><meshBasicMaterial color={t.ink} toneMapped={false} /></mesh>}
         {/* Tick every quarter of the scale. */}
         {[0.25, 0.5, 0.75, 1].map((f) => <mesh key={f} position={[0.14, 0.06 + f * H, 0]} raycast={skip}><boxGeometry args={[0.06, 0.012, 0.012]} /><meshBasicMaterial color={t["ink-3"]} toneMapped={false} /></mesh>)}
       </Grow>
@@ -208,7 +209,7 @@ function Readings({ lot, on }: { lot: LotAgeing; on: boolean }) {
   const top = Math.max(1, ...lot.parts.map((p) => p.max));
   return <>
     <Gauge on={on} x={-2.7} z={Z} value={m} min={lo - 4} max={hi + 4} band={lot.moistureRange} color={mColor} title="Leaf moisture" text={m === null ? "No sample" : `${pct(m)} of ${lo} to ${hi}%`} />
-    <Gauge on={on} x={-2.05} z={Z} value={lot.humidityPct} min={0} max={100} color={statusColor(t, humid ? (humid.points > 0 ? "bad" : "good") : "neutral")} title="Humidity" text={pct(lot.humidityPct, 0)} />
+    <Gauge on={on} x={-2.05} z={Z} value={lot.humidityPct} min={0} max={100} limit={lot.humidityMaxPct} color={statusColor(t, humid ? (humid.points > 0 ? "bad" : "good") : lot.humidityPct > lot.humidityMaxPct ? "bad" : "good")} title="Humidity" text={`${pct(lot.humidityPct, 0)}, dry store ${pct(lot.humidityMaxPct, 0)} max`} />
     <Gauge on={on} x={-1.4} z={Z} value={lot.tempC} min={0} max={40} color={t.accent} title="Temperature" text={`${dec1(lot.tempC)} °C`} />
     <Grow on={on}>{lot.parts.map((p, i) => <Bar key={p.label} at={[1.35 + i * 0.6, 0, Z - 0.2]} height={Math.max(0.02, (p.points / top) * H)} width={0.3} limit={(p.max / top) * H} color={statusColor(t, p.points === 0 ? "good" : p.points >= p.max ? "bad" : "warn")} />)}</Grow>
     {on && lot.parts.map((p, i) => <Label key={p.label} position={[1.35 + i * 0.6, (p.max / top) * H + 0.3 + (i % 2) * 0.45, Z - 0.2]} priority={1} className="max-w-32 text-center"><span className="text-ink-2">{p.label}</span><br /><span className="font-semibold">{int(p.points)} of {int(p.max)}</span></Label>)}

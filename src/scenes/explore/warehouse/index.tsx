@@ -10,12 +10,12 @@ import { aislesOf, readPath, worst } from "./aisles";
 import { KG_CASE, stackOf } from "./layout";
 import { WarehouseScene, daysText, type Picked } from "./scene";
 
-/** Shots sit right of centre: the panel covers the right of the canvas, so the podium should read left of the middle. */
+/** One shot per level, aimed at the podium. The shell slides the picture clear of the side panel and the title column. */
 const SHOTS: Level["shot"][] = [
-  { pos: [2, 7.4, 10.6], target: [2, 0.2, 0.3] },
-  { pos: [1.4, 4, 9.4], target: [1.4, 0.7, 0] },
-  { pos: [2.6, 3.4, 9], target: [1.1, 0.8, 1.4] },
-  { pos: [1.4, 3.3, 8.6], target: [1.1, 0.95, 1.3] },
+  { pos: [0, 7.4, 10.6], target: [0, 0.2, 0.3] },
+  { pos: [0, 4, 9.4], target: [0, 0.7, 0] },
+  { pos: [1.5, 3.4, 9], target: [0, 0.8, 1.4] },
+  { pos: [0.3, 3.3, 8.6], target: [0, 0.95, 1.3] },
 ];
 const NO_LOTS: LotAgeing[] = [];
 /** The worst status in a set, with the API's own words for it. */
@@ -29,9 +29,10 @@ export default function WarehouseExplorer({ path, go, role, pad }: ExploreProps)
   const aisles = useMemo(() => aislesOf(lots), [lots]);
   const at = useMemo(() => readPath(lots, path), [lots, path]);
 
-  // Older links name a lot straight after the stop. Move them onto its aisle once, without waiting for a click.
+  // Older links name a lot straight after the stop. Move them onto its aisle once, without waiting for a click,
+  // replacing the old entry so Back goes to where you came from instead of bouncing into this redirect again.
   const moved = useRef<string | null>(null), legacy = at.legacy?.join("/") ?? null;
-  useEffect(() => { if (legacy && moved.current !== legacy) { moved.current = legacy; go(legacy.split("/")); } }, [legacy, go]);
+  useEffect(() => { if (legacy && moved.current !== legacy) { moved.current = legacy; go(legacy.split("/"), { replace: true }); } }, [legacy, go]);
 
   const aisle = aisles.find((a) => a.id === at.aisleId) ?? null, lot = aisle?.lots.find((l) => l.id === at.lotId) ?? null;
   const stack = useMemo(() => (lot ? stackOf(lot.currentKg) : null), [lot]);

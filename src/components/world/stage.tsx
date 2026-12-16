@@ -28,9 +28,11 @@ function useWhere() {
   const params = useSearchParams();
   const where = useMemo(() => readWhere(params), [params]);
   // Picking another item drops the deeper choice, unless the caller set a new one with it.
-  const go = useCallback((next: Partial<Where>) => {
+  // `replace` swaps the current history entry, so a redirect (an old link moved onto its new path) never traps Back.
+  const go = useCallback((next: Partial<Where>, opts?: { replace?: boolean }) => {
     const changed = next.at !== where.at || next.item !== where.item;
-    window.history.pushState(null, "", placeHref(changed && next.sub === where.sub ? { ...next, sub: null } : next));
+    const href = placeHref(changed && next.sub === where.sub ? { ...next, sub: null } : next);
+    if (opts?.replace) window.history.replaceState(null, "", href); else window.history.pushState(null, "", href);
   }, [where]);
   return { where, go };
 }
@@ -94,7 +96,7 @@ export function Stage({ role }: { role: Role }) {
   const [covered, setCovered] = useState(!!stop);
   useEffect(() => { const t = setTimeout(() => setCovered(!!stop), stop ? 1900 : 0); return () => clearTimeout(t); }, [stop]);
   const valley = { ...props, item: null, paused: covered && !!stop };
-  const drillTo = useCallback((path: string[]) => go(withPath(where, path)), [go, where]);
+  const drillTo = useCallback((path: string[], opts?: { replace?: boolean }) => go(withPath(where, path), opts), [go, where]);
   const ribbon = trace && can(role, "genealogy") ? <TraceRibbon graph={graph} trace={trace} onTrace={(t) => go({ ...where, trace: t })} /> : null;
   return <div className="relative isolate h-dvh overflow-hidden bg-bg">
     <a href="#panel" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-control focus:bg-surface focus:px-4 focus:py-3">Skip to figures</a>

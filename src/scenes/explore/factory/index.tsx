@@ -34,8 +34,6 @@ const SHOTS: Level["shot"][] = [
   { pos: [0, 3.4, 5.8], target: [0, 0.8, 1] },
   { pos: [0.4, 2.4, 6.4], target: [0, 1.55, 2.2] },
 ];
-/** How far each shot pans for a full-width panel: about the width of what the level shows. */
-const PAN = [7, 4.6, 5, 3.6, 2.4];
 const SHELF = 8;
 /** Waste bars: scene units per percentage point. */
 const WASTE_H = 0.45, BATCH_WASTE_H = 0.2;
@@ -189,9 +187,8 @@ export default function FactoryExplorer({ path, go, role, data, pad }: ExplorePr
   const rca = useApi<RcaView>(allowed && line ? `/api/factory/rca?line=${line.id}&days=30` : null).data;
   const maxStop = Math.max(1, ...lines.flatMap((l) => l.machines.map((m) => m.stopMinutes)));
   const onDepth = (d: number) => go(path.slice(0, d));
-  // The side panel covers the right of the canvas: pan every shot right by the same share, so the subject sits in what is left.
-  const lean = typeof window === "undefined" ? 0 : pad.right / Math.max(1, window.innerWidth);
-  const shot = (i: number): Level["shot"] => { const s = SHOTS[i]!, dx = lean * PAN[i]!; return { pos: [s.pos[0] + dx, s.pos[1], s.pos[2]], target: [s.target[0] + dx, s.target[1], s.target[2]] }; };
+  // The shell frames every shot for the side panel, so the shots here are plain.
+  const shot = (i: number): Level["shot"] => SHOTS[i]!;
 
   const levels: Level[] = [
     { crumb: "Factory", hint: "Click a line to open it", shot: shot(0) },

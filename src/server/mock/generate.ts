@@ -253,7 +253,9 @@ export function generateDataset() {
   PROCESSED.forEach((p, idx) => {
     const used = consumed[p.n] ?? 0;
     const packed = (p.current + used) / STORAGE;
-    const received = packed / THRESHING;
+    // Threshing yield varies a little by lot (about 82 to 87%), so the loss bars differ. Off-grade and wet leaf lose more.
+    const threshing = THRESHING + (((p.n * 7) % 11) - 5) * 0.004 - (p.off ? 0.02 : 0) - (p.humid ? 0.01 : 0);
+    const received = packed / threshing;
     const weights = p.from.map(() => 0.85 + rand() * 0.3);
     p.from.forEach((g, k) => {
       const kg = (received * weights[k]!) / sum(weights);

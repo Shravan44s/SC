@@ -86,6 +86,8 @@ export interface SkuRow { skuId: string; name: string; plan: number; actual: num
 /** Cases on a pallet, in the region's own scale: the SKU with most demand fills 4 layers (24 cases). */
 export const casesFor = (s: SkuRow, max: number) => (s.actual > 0 ? Math.max(1, Math.min(MAX_CASES, Math.round((PER.cases * s.actual) / max))) : 0);
 export const lineupX = (i: number, n: number) => (i - (n - 1) / 2) * LINEUP_GAP;
+/** Scene width of a row of `n` pallets, end pallets and a margin for their labels included. */
+export const rowWidth = (n: number) => ((Math.max(1, n) - 1) * LINEUP_GAP + PALLET[0] + 0.2) * LINEUP_SCALE * 1.25;
 
 export function Lineup({ skus, held, active, shown, onPick, holder }: {
   skus: SkuRow[]; held: string | null; active: boolean; /** Above the floor at all (Region level). */ shown: boolean; onPick: (id: string) => void; holder: RefObject<Group | null>;

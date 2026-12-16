@@ -4,12 +4,12 @@ import * as t from "@/db/schema";
 import { AS_OF, NEXT_QUARTER, addMonths, daysBetween } from "@/lib/dates";
 import { dayYear, mt } from "@/lib/format";
 import type { ActionKind, AgeingView, LotAgeing, Status } from "@/lib/contracts";
+import { DRY_STORE_MAX_HUMIDITY } from "@/lib/thresholds";
 import { getDemand } from "../demand";
 import { SRC, round, sum } from "../shared";
 
 /** Time left counts in full from this many days before the window closes. */
 const HORIZON_DAYS = 240;
-const DRY_STORE_MAX_HUMIDITY = 65;
 /** Suitable outlets by grade, with the share of book value they usually pay. Illustrative reference data. */
 const OUTLETS: Record<string, { name: string; factor: number }> = {
   OFF: { name: "Filler-leaf buyers, Eastern Europe", factor: 0.85 }, LF1: { name: "Flavour-leaf buyers, South-East Asia", factor: 0.8 },
@@ -92,7 +92,7 @@ export async function getAgeing(): Promise<AgeingView> {
     return {
       id: l.id, kind: l.kind, gradeId: g.id, gradeName: g.name, offGrade: l.offGrade, blend: blend ? { id: blend.id, name: blend.name } : null, origin: origins.filter((o) => o.lot === l.id).map((o) => o.name), cropYear: l.cropYear,
       currentKg: l.currentKg, valueUsd: l.currentKg * g.usdPerKg, ageMonths: round(daysBetween(l.createdOn, AS_OF) / 30.44, 1), windowOpens: green ? null : w.opens, windowCloses: green ? null : w.closes, daysLeft,
-      moisturePct: moisture, moistureRange: [g.moistureMin, g.moistureMax], humidityPct: round(l.humidityPct, 1), tempC: round(l.tempC, 1), warehouse: l.warehouse, aisle: l.aisle, bay: l.bay,
+      moisturePct: moisture, moistureRange: [g.moistureMin, g.moistureMax], humidityPct: round(l.humidityPct, 1), humidityMaxPct: DRY_STORE_MAX_HUMIDITY, tempC: round(l.tempC, 1), warehouse: l.warehouse, aisle: l.aisle, bay: l.bay,
       score, parts, status, statusLabel, plannedFrom: use.from, plannedTo: use.to, proposedFrom: better.from, proposedTo: better.to, action, actionLabel, reason, market,
     };
   }).sort((a, b) => (b.score ?? -1) - (a.score ?? -1));

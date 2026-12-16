@@ -1,13 +1,12 @@
 "use client";
 import { Canvas } from "@react-three/fiber";
 import { ChevronRight, X } from "lucide-react";
-import { Suspense, useEffect, type ReactNode } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ACESFilmicToneMapping } from "three";
 import { StatusPill } from "@/components/ui";
 import { cn } from "@/lib/cn";
 import type { Status } from "@/lib/contracts";
-import { labelArea } from "@/scenes/shared/label-area";
-import { ShotCamera, Studio, type Shot } from "./kit";
+import { ShotCamera, Studio, type Frame, type Shot } from "./kit";
 import type { Pad } from "./types";
 
 export interface Level {
@@ -43,7 +42,17 @@ export function ExplorerShell({ eyebrow, levels, depth, onDepth, title, subtitle
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
   }, [d, onDepth]);
-  useEffect(() => { labelArea.right = pad.right; labelArea.bottom = pad.bottom; labelArea.top = pad.top; }, [pad]);
+  // The title column is measured, not guessed: its right edge and bottom are the corner that 3D labels and the subject keep clear of.
+  const column = useRef<HTMLDivElement>(null), [corner, setCorner] = useState({ left: 0, leftBottom: 0 });
+  useEffect(() => {
+    const el = column.current;
+    if (!el) return;
+    const read = () => setCorner((old) => { const next = { left: el.offsetLeft + el.offsetWidth, leftBottom: el.offsetTop + el.offsetHeight }; return Math.abs(old.left - next.left) < 4 && Math.abs(old.leftBottom - next.leftBottom) < 4 ? old : next; });
+    const ro = new ResizeObserver(read);
+    ro.observe(el); read();
+    return () => ro.disconnect();
+  }, []);
+  const frame = useMemo<Frame>(() => ({ right: pad.right, bottom: pad.bottom, top: pad.top, ...corner }), [pad.right, pad.bottom, pad.top, corner]);
   const crumbs = <ol className="glass pointer-events-auto flex w-max items-center gap-0.5 rounded-full p-1 text-xs">
     {levels.map((l, i) => <li key={l.crumb} className="flex items-center">
       {i > 0 && <ChevronRight className={cn("size-3.5", i <= d ? "text-ink-2" : "text-ink-3/50")} aria-hidden />}
@@ -57,14 +66,14 @@ export function ExplorerShell({ eyebrow, levels, depth, onDepth, title, subtitle
       onPointerMissed={() => { if (d > 0) onDepth(d - 1); }} style={{ touchAction: "none" }}
       onCreated={({ camera, size }) => { camera.lookAt(...level.shot.target); void size; }}>
       <Studio radius={floor} ring={ring} />
-      <ShotCamera shot={level.shot} />
+      <ShotCamera shot={level.shot} frame={frame} />
       <Suspense fallback={null}>{children}</Suspense>
     </Canvas>
 
     {/* Where you are inside the stop. Centred on wide screens; under the title where there is no room. */}
     <nav aria-label="Drill levels" className="pointer-events-none absolute inset-x-0 flex justify-center max-xl:hidden" style={{ top: pad.top + 14, right: pad.right }}>{crumbs}</nav>
     {/* What this level is. Keyed so it fades in fresh on every step. */}
-    <div key={`${d}-${typeof title === "string" ? title : ""}`} className="fade-up pointer-events-none absolute left-4 max-w-sm md:left-5" style={{ top: pad.top + 14 }}>
+    <div ref={column} className="pointer-events-none absolute left-4 max-w-sm md:left-5" style={{ top: pad.top + 14 }}><div key={`${d}-${typeof title === "string" ? title : ""}`} className="fade-up">
       <nav aria-label="Drill levels" className="mb-3 xl:hidden">{crumbs}</nav>
       <p className="text-xs font-semibold uppercase tracking-wider text-accent">{eyebrow}</p>
       <div className="mt-1 flex flex-wrap items-center gap-2"><h2 className="text-2xl font-semibold tracking-tight text-ink">{title}</h2>{status && <StatusPill status={status.status}>{status.label}</StatusPill>}</div>
@@ -72,7 +81,7 @@ export function ExplorerShell({ eyebrow, levels, depth, onDepth, title, subtitle
       {cards.length > 0 && <dl className="mt-3 flex max-w-sm flex-wrap gap-1.5">{cards.map((c) => <div key={c.label} className="glass rounded-lg px-2.5 py-1.5 shadow-none">
         <dt className="text-[0.6875rem] font-medium uppercase tracking-wider text-ink-3">{c.label}</dt><dd className="text-sm font-medium tabular-nums text-ink">{c.value}</dd></div>)}</dl>}
       {aside && <div className="pointer-events-auto mt-3">{aside}</div>}
-    </div>
+    </div></div>
 
     {d > 0 && <button type="button" onClick={() => onDepth(d - 1)} aria-label={`Back to ${levels[d - 1]!.crumb}`} className="glass absolute grid size-9 place-items-center rounded-full text-ink-2 hover:text-ink" style={{ top: pad.top + 14, right: pad.right + 16 }}><X className="size-4" aria-hidden /></button>}
 

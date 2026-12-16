@@ -3,16 +3,15 @@ import { useMemo } from "react";
 import { can, type Role } from "@/lib/access";
 import { useApi } from "@/lib/api";
 import type { GenealogyView, GraphNode, Status } from "@/lib/contracts";
+import { WET_AT_BUYING } from "@/lib/thresholds";
 
-/** Leaf above this moisture at buying counts as wet. Mirrors WET_AT_BUYING in the network module, which is server-only. */
-export const WET_AT_BUYING = 15;
+/** Same limit the server uses, so the scene and the API agree on what counts as wet. */
+export { WET_AT_BUYING } from "@/lib/thresholds";
 
-/** A bale card's detail, read back into parts: "21 bales, Leaf, orange, 13.8% moisture, bought 2025-03-19". */
+/** A bale card's facts, from the fields the genealogy API sends with each bale node. */
 export interface BaleFacts { bales: number | null; grade: string | null; moisture: number | null; bought: string | null }
-export function baleFacts(detail: string): BaleFacts {
-  const m = /^(\d+) bales, (.+), ([\d.]+)% moisture, bought (\S+)$/.exec(detail);
-  return m ? { bales: Number(m[1]), grade: m[2]!, moisture: Number(m[3]), bought: m[4]! } : { bales: null, grade: null, moisture: null, bought: null };
-}
+export const baleFacts = (n: Pick<GraphNode, "bale">): BaleFacts =>
+  n.bale ? { bales: n.bale.bales, grade: n.bale.grade, moisture: n.bale.moisturePct, bought: n.bale.boughtOn } : { bales: null, grade: null, moisture: null, bought: null };
 
 export interface Bale { node: GraphNode; facts: BaleFacts; status: Status; lots: GraphNode[] }
 export interface Farmer { node: GraphNode; bales: Bale[]; moisture: number | null; wet: number; offGrade: boolean; status: Status }
@@ -37,7 +36,7 @@ export function buildFarms(g: GenealogyView): Farms {
   const clusters = g.nodes.filter((n) => n.kind === "cluster").map((c): Cluster => {
     const farmers = kids(c.id, "farmer").map((f): Farmer => {
       const bales = kids(f.id, "bale").map((b): Bale => {
-        const facts = baleFacts(b.detail), lots = kids(b.id, "green");
+        const facts = baleFacts(b), lots = kids(b.id, "green");
         const x: Bale = { node: b, facts, lots, status: statusOf(lots.some((l) => l.offGrade), (facts.moisture ?? 0) > WET_AT_BUYING) };
         bale.set(b.id, x);
         return x;
