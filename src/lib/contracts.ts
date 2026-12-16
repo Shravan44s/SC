@@ -28,7 +28,11 @@ export interface NetworkView { sites: NetworkSite[]; flows: NetworkFlow[]; sourc
 
 /* GET /api/demand */
 export interface BlendDemand { blend: Blend; demandKg: number; yieldPct: number; leafNeededKg: number; availableKg: number; offGradeKg: number; gapKg: number; byGrade: { gradeId: string; gradeName: string; sharePct: number; needKg: number; availableKg: number; gapKg: number }[] }
-export interface GradeCover { gradeId: string; gradeName: string; needKg: number; availableKg: number; gapKg: number; kinaxisTargetKg: number; amaxTargetKg: number; amaxLevelKg: number; status: Status; statusLabel: string; breach: ("Kinaxis" | "AMAX")[]; targetsDiffer: boolean }
+export interface GradeCover { gradeId: string; gradeName: string; needKg: number; availableKg: number; gapKg: number; kinaxisTargetKg: number; amaxTargetKg: number; amaxLevelKg: number; status: Status; statusLabel: string; breach: ("Kinaxis" | "AMAX")[]; targetsDiffer: boolean;
+  /** Next quarter's need spread evenly over its weeks, and how many of those weeks the stock lasts. */
+  weeklyNeedKg: number; coverWeeks: number; kinaxisWeeks: number; amaxWeeks: number; quarterWeeks: number;
+  /** The day stock falls to the Kinaxis safety target at the weekly need. Null when it never does within a year. */
+  safetyHitOn: string | null }
 export interface DemandView { quarter: { from: string; to: string; label: string }; blends: BlendDemand[]; grades: GradeCover[]; monthly: { month: string; blendId: string; leafKg: number }[]; sources: Source[] }
 
 /* GET /api/ageing */

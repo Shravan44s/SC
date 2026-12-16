@@ -2,9 +2,12 @@ import "server-only";
 import { and, eq, gte, lte } from "drizzle-orm";
 import { getDb, rows, sql } from "@/db/client";
 import * as t from "@/db/schema";
-import { NEXT_QUARTER } from "@/lib/dates";
+import { AS_OF, NEXT_QUARTER, addDays, daysBetween } from "@/lib/dates";
 import type { BlendDemand, DemandView, GradeCover } from "@/lib/contracts";
 import { SRC, round, sum } from "../shared";
+
+/** Weeks in the planning quarter, from its own dates. */
+const QUARTER_WEEKS = round((daysBetween(NEXT_QUARTER.from, NEXT_QUARTER.to) + 1) / 7, 1);
 
 /** Module 1. Leaf needed = blend demand x recipe share / processing yield. */
 export async function getDemand(): Promise<DemandView> {
@@ -43,7 +46,11 @@ export async function getDemand(): Promise<DemandView> {
     const gapKg = round(availableKg - needKg, 3), short = gapKg < -1;
     const [status, statusLabel] = breach.length === 2 ? (["bad", "Below both targets"] as const) : breach.length ? (["warn", `Below ${breach[0]} target`] as const)
       : short ? (["warn", `Short for ${NEXT_QUARTER.label}`] as const) : (["good", "Covered"] as const);
-    return { gradeId: g.id, gradeName: g.name, needKg, availableKg, gapKg, kinaxisTargetKg, amaxTargetKg, amaxLevelKg, status, statusLabel, breach, targetsDiffer: Math.abs(kinaxisTargetKg - amaxTargetKg) > 1 };
+    const weeklyNeedKg = needKg / QUARTER_WEEKS, weeks = (kg: number) => (weeklyNeedKg > 0 ? round(kg / weeklyNeedKg, 1) : 0);
+    const toSafety = weeklyNeedKg > 0 ? ((availableKg - kinaxisTargetKg) / weeklyNeedKg) * 7 : Infinity;
+    return { gradeId: g.id, gradeName: g.name, needKg, availableKg, gapKg, kinaxisTargetKg, amaxTargetKg, amaxLevelKg, status, statusLabel, breach, targetsDiffer: Math.abs(kinaxisTargetKg - amaxTargetKg) > 1,
+      weeklyNeedKg: round(weeklyNeedKg, 0), coverWeeks: weeks(availableKg), kinaxisWeeks: weeks(kinaxisTargetKg), amaxWeeks: weeks(amaxTargetKg), quarterWeeks: QUARTER_WEEKS,
+      safetyHitOn: toSafety < 366 ? addDays(AS_OF, Math.max(0, Math.floor(toSafety))) : null };
   });
   return { quarter: { ...NEXT_QUARTER }, blends: blendViews, grades: cover, monthly, sources: [SRC.demand, SRC.safety, SRC.recipe, SRC.lots, SRC.amax] };
 }
