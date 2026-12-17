@@ -3,6 +3,7 @@ import { getDb, rows, sql } from "@/db/client";
 import * as t from "@/db/schema";
 import { dec1, int, month, mt, pct } from "@/lib/format";
 import type { FlowStatus, NetworkFlow, NetworkSite, NetworkView, Status } from "@/lib/contracts";
+import { stopOn } from "@/lib/features";
 import { WET_AT_BUYING } from "@/lib/thresholds";
 import { getExecution } from "../execution";
 import { SRC, ratio } from "../shared";
@@ -32,7 +33,8 @@ export async function getNetwork(): Promise<NetworkView> {
     ...clusters.map((c) => flow(c.id, plant.id, "leaf", c.kg / 1000, c.wet > WET_SHARE ? "at_risk" : "on_plan", c.wet > WET_SHARE ? `${pct(c.wet * 100, 0)} of its leaf arrived above ${WET_AT_BUYING}% moisture` : `Moisture at buying averaged ${dec1(c.moisture)}%`)),
     flow(plant.id, store.id, "leaf", lots!.packed / 1000, "on_plan", `${lots!.n} lots packed`),
     flow(store.id, factory.id, "leaf", used!.actual / 1000, flowStatus(leafRatio), `${pct(leafRatio * 100, 0)} of planned leaf was used in 30 days`),
-    ...execution.markets.flatMap((m) => { const s = sites.find((x) => x.name === m.name); return s ? [flow(factory.id, s.id, "product", m.actual, flowStatus(m.attainmentPct / 100), `Shipped ${pct(m.attainmentPct)} of ${month(execution.marketMonth)} demand`)] : []; }),
+    // With the factory switched off, its lanes start at the warehouse, the last stop shown before the markets.
+    ...execution.markets.flatMap((m) => { const s = sites.find((x) => x.name === m.name); return s ? [flow(stopOn("factory") ? factory.id : store.id, s.id, "product", m.actual, flowStatus(m.attainmentPct / 100), `Shipped ${pct(m.attainmentPct)} of ${month(execution.marketMonth)} demand`)] : []; }),
   ];
   const max = (d: Draft) => Math.max(...drafts.filter((x) => x.kind === d.kind && x.unit === d.unit).map((x) => x.volume));
   const flows = drafts.map((d) => ({ ...d, weight: d.volume / max(d) }));
@@ -48,5 +50,6 @@ export async function getNetwork(): Promise<NetworkView> {
     const href = s.summaryOnly ? null : { cluster: "/?at=farms", plant: "/?at=plant", warehouse: "/?at=warehouse", factory: "/?at=factory", market: "/?at=markets" }[s.kind] ?? null;
     return { id: s.id, name: s.name, kind: s.kind as NetworkSite["kind"], country: s.country, lat: s.lat, lng: s.lng, summaryOnly: s.summaryOnly, status: own, stats, href };
   });
-  return { sites: view, flows, sources: [SRC.bales, SRC.movements, SRC.mes, SRC.shipments, SRC.demand] };
+  const shown = view.filter((s) => (s.kind !== "factory" || stopOn("factory")) && (s.kind !== "market" || stopOn("markets"))), ids = new Set(shown.map((s) => s.id));
+  return { sites: shown, flows: flows.filter((f) => ids.has(f.from) && ids.has(f.to)), sources: [SRC.bales, SRC.movements, ...(stopOn("factory") ? [SRC.mes] : []), ...(stopOn("markets") ? [SRC.shipments, SRC.demand] : [])] };
 }

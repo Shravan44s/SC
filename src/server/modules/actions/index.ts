@@ -2,6 +2,7 @@ import "server-only";
 import { getDb } from "@/db/client";
 import * as t from "@/db/schema";
 import { can, type Role } from "@/lib/access";
+import { stopOn } from "@/lib/features";
 import { NEXT_QUARTER } from "@/lib/dates";
 import { dayYear, dec2, int, kg } from "@/lib/format";
 
@@ -75,5 +76,5 @@ export async function getActions(role: Role): Promise<ActionBoardView> {
   }
 
   const actions = out.filter((a) => can(role, a.permission) && a.valueUsd > 0).sort((a, b) => b.valueUsd - a.valueUsd);
-  return { actions, totalUsd: sum(actions.map((a) => a.valueUsd)), sources: [SRC.lots, SRC.mes, SRC.bom, SRC.demand, SRC.amax] };
+  return { actions, totalUsd: sum(actions.map((a) => a.valueUsd)), sources: [SRC.lots, ...(stopOn("factory") ? [SRC.mes, SRC.bom] : []), SRC.demand, SRC.amax] };
 }

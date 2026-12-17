@@ -89,6 +89,9 @@ export interface RcaView {
   detectedOn: string | null; explainedOn: string | null; daysToRootCause: number | null; actions: string[]; narrative: Narrative; sources: Source[];
 }
 
+/* GET /api/shipments?days=30|90|168 */
+export type ShipmentsView = Pick<ExecutionView, "marketMonth" | "markets" | "marketSkus" | "skus" | "sources">;
+
 /* GET /api/execution?days=30|90|168 */
 export interface PlanRow { id: string; name: string; plan: number; actual: number; gap: number; attainmentPct: number; status: Status; statusLabel: string }
 export interface ExecutionView {
@@ -122,12 +125,19 @@ export interface AssistantAnswer { answer: string; by: "ai" | "template"; table:
 /* GET /api/track?id=BC-0012|F-001|LOT-12|B-261210-L2|X1   and   GET /api/track/items */
 export type TrackKind = "farmer" | "bale" | "green" | "processed" | "batch" | "sku";
 export type TrackStage = "Farm" | "Buying" | "Threshing" | "Ageing" | "Line" | "Market";
+/** What is wrong at a stop, why, and what to do. */
+export interface TrackProblem {
+  what: string; causes: string[]; fixes: string[];
+  /** Money the fix protects, and what that figure is. Null where none can be worked out. */
+  valueUsd: number | null; valueLabel: string | null; /** Act before this date. */ by: string | null;
+}
 /** One stop on the item's way from farm to market. `reached` is false for a stop the leaf has not got to yet. */
 export interface TrackStep {
   stage: TrackStage; title: string; when: string | null; reached: boolean; status: Status; statusLabel: string;
   /** Leaf in and out at this stop, for the whole lot it travels in. Null where no figure applies. */
   inputKg: number | null; outputKg: number | null; lossKg: number | null; lossPct: number | null; quality: number | null;
   facts: { label: string; value: string }[]; note: string | null;
+  problem: TrackProblem | null;
   /** Where this stop is in the 3D view: a stop and its drill path. */
   place: { at: "farms" | "plant" | "warehouse" | "factory" | "markets"; path: string[] } | null;
 }
@@ -138,7 +148,7 @@ export interface TrackView {
   /** Of every 100 kg bought, what is left after the last reached stop. */
   keptPer100: number | null; sources: Source[];
 }
-export interface TrackItem { id: string; kind: TrackKind; label: string; detail: string }
+export interface TrackItem { id: string; kind: TrackKind; label: string; detail: string; /** Set when the item has a problem worth opening. */ flag?: { status: Status; label: string } }
 
 /* GET /api/actions   (filtered to the caller's role) */
 export type ActionArea = "ageing" | "waste" | "materials" | "cover";

@@ -39,6 +39,15 @@ export function forklift(k: Mason, load = false) {
     k.box("trim", [0.05, 1.1, 0.05], [0.26, 1.2, s * 0.31], 0, [0, 0, 0.12]).box("trim", [0.05, 1.05, 0.05], [-0.48, 1.2, s * 0.31], 0).box("steel", [0.07, 1.9, 0.07], [0.5, 1.02, s * 0.22], 0.01).box("steel", [0.72, 0.035, 0.09], [0.9, load ? 0.34 : 0.1, s * 0.16], 0);
   }
   k.box("trim", [0.84, 0.05, 0.7], [-0.12, 1.74, 0], 0.01).box("steel", [0.06, 0.08, 0.5], [0.5, 1.92, 0], 0.01).box("steel", [0.05, 0.3, 0.56], [0.55, load ? 0.46 : 0.24, 0], 0.01).cyl("dark", 0.13, 0.13, 0.03, [0.12, 1.06, 0], [0, 0, 0.9], 10).cyl("lamp", 0.05, 0.05, 0.08, [-0.4, 1.81, 0], undefined, 8);
+  // Second mast stage with its chains, tilt rams, guard slats, lights, vents and the gas bottle behind.
+  for (const s of [-1, 1]) {
+    k.box("galv", [0.05, 1.72, 0.045], [0.53, 1.02, s * 0.15], 0).box("dark", [0.018, 1.5, 0.018], [0.515, 1.1, s * 0.08], 0).pipe("steel", 0.022, [[0.2, 0.62, s * 0.2], [0.48, 0.95, s * 0.2]], 8);
+    k.box("dark", [0.06, 0.1, 0.1], [0.3, 1.62, s * 0.27], 0.015).box("lamp", [0.012, 0.07, 0.07], [0.335, 1.62, s * 0.27], 0.005).box("lampRed", [0.012, 0.06, 0.08], [-0.875, 0.74, s * 0.24], 0).box("hazard", [0.5, 0.07, 0.008], [-0.1, 0.36, s * 0.364], 0);
+    k.cyl("steel", 0.09, 0.09, 0.19, [0.26, 0.2, s * 0.34], FLAT, 10).cyl("steel", 0.075, 0.075, 0.17, [-0.6, 0.17, s * 0.32], FLAT, 10).pipe("dark", 0.01, [[0.26, 1.5, s * 0.31], [0.3, 1.5, s * 0.42]], 6).box("dark", [0.02, 0.1, 0.07], [0.3, 1.5, s * 0.44], 0.006);
+  }
+  for (let i = 0; i < 5; i++) k.box("trim", [0.035, 0.03, 0.62], [-0.42 + i * 0.15, 1.78, 0], 0).box("rubber", [0.012, 0.03, 0.4], [-0.875, 0.42 + i * 0.055, 0], 0);
+  for (let i = -2; i <= 2; i++) k.box("steel", [0.025, 0.62, 0.02], [0.59, load ? 0.8 : 0.5, i * 0.11], 0);
+  k.box("steel", [0.03, 0.04, 0.56], [0.59, load ? 1.1 : 0.8, 0], 0).cyl("galv", 0.11, 0.11, 0.46, [-0.62, 0.98, 0], FLAT, 14).pipe("dark", 0.018, [[0.2, 0.75, 0], [0.12, 1.05, 0]], 6);
   if (load) pallet(k, 0.98, 0.36, 0).box("carton", [0.62, 0.5, 0.6], [0.98, 0.74, 0], 0.02);
   worker(k, -0.12, 0.28, 0, 0, true);
 }
@@ -47,13 +56,29 @@ export function pallet(k: Mason, x: number, y: number, z: number, w = 0.8, d = 0
   for (let i = 0; i < 5; i++) k.box("pallet", [w * 0.15, 0.025, d], [x + (i / 4 - 0.5) * w * 0.85, y + 0.093, z], 0);
   return k;
 }
-/** A person in a high-visibility vest, about 1.15 units tall. */
-export function worker(k: Mason, x: number, y: number, z: number, turn = 0, seated = false) {
+/** A person in a high-visibility vest, boots, gloves and a hard hat, about 1.15 units tall, facing +X. `board` puts a clipboard in their hands. */
+export function worker(k: Mason, x: number, y: number, z: number, turn = 0, seated = false, board = false) {
   k.at([x, y, z], turn, (t) => {
-    if (!seated) for (const s of [-1, 1]) t.cyl("trim", 0.065, 0.055, 0.5, [0, 0.27, s * 0.075], undefined, 8);
     const h = seated ? 0.62 : 0.5;
-    t.cyl("vest", 0.13, 0.115, 0.4, [0, h + 0.2, 0], undefined, 10).ball("vest", 0.13, [0, h + 0.4, 0], 0.5, true, 10).ball("skin", 0.085, [0, h + 0.55, 0], 1.15, false, 10).ball("yellow", 0.1, [0, h + 0.58, 0], 0.85, true, 10);
-    for (const s of [-1, 1]) t.cyl("vest", 0.042, 0.035, 0.34, [0.08, h + 0.24, s * 0.15], [0, 0, 0.6], 7);
+    for (const s of [-1, 1]) {
+      if (seated) t.pipe("trim", 0.058, [[0, h + 0.04, s * 0.07], [0.26, h + 0.05, s * 0.085], [0.3, h - 0.22, s * 0.085]], 8).box("dark", [0.16, 0.06, 0.08], [0.34, h - 0.25, s * 0.085], 0.02);
+      else {
+        // One foot a little ahead of the other, so they stand rather than hang.
+        const step = s * 0.035;
+        t.pipe("trim", 0.06, [[0, 0.5, s * 0.065], [step + 0.015, 0.28, s * 0.075], [step, 0.07, s * 0.08]], 8).cyl("paint", 0.065, 0.065, 0.026, [step + 0.006, 0.18, s * 0.078], undefined, 8).box("dark", [0.17, 0.06, 0.085], [step + 0.03, 0.03, s * 0.08], 0.02).cyl("dark", 0.056, 0.062, 0.08, [step, 0.085, s * 0.08], undefined, 8);
+      }
+      // Arms: sleeve, forearm, glove.
+      const hand: V = board ? [0.21, h + 0.24, s * 0.085] : seated ? [0.3, h + 0.24, s * 0.1] : [0.13, h + 0.06, s * 0.17], elbow: V = board || seated ? [0.04, h + 0.16, s * 0.2] : [0.02, h + 0.19, s * 0.19];
+      t.pipe("vest", 0.044, [[0, h + 0.37, s * 0.135], elbow], 8).ball("vest", 0.056, [0, h + 0.375, s * 0.125], 1, false, 8).pipe("trim", 0.034, [elbow, hand], 8).ball("trim", 0.042, elbow, 1, false, 8).ball("dark", 0.04, hand, 0.9, false, 8);
+    }
+    t.box("trim", [0.17, 0.12, 0.22], [0, h + 0.03, 0], 0.04).cyl("dark", 0.118, 0.118, 0.025, [0, h + 0.085, 0], undefined, 12);
+    t.cyl("vest", 0.132, 0.112, 0.31, [0, h + 0.235, 0], undefined, 12).ball("vest", 0.132, [0, h + 0.385, 0], 0.42, true, 12);
+    for (const b of [0.16, 0.25]) t.cyl("paint", 0.124 + b * 0.03, 0.122 + b * 0.02, 0.022, [0, h + b, 0], undefined, 12);
+    for (const s of [-1, 1]) t.box("paint", [0.012, 0.2, 0.022], [0.122, h + 0.33, s * 0.06], 0, [0, 0, 0.12]);
+    t.cyl("skin", 0.042, 0.046, 0.07, [0, h + 0.455, 0], undefined, 8).ball("skin", 0.08, [0.004, h + 0.54, 0], 1.16, false, 12).ball("skin", 0.014, [0.085, h + 0.535, 0], 1.2, false, 6);
+    t.ball("yellow", 0.098, [0, h + 0.572, 0], 0.88, true, 14).cyl("yellow", 0.108, 0.108, 0.012, [0.004, h + 0.572, 0], undefined, 14).box("yellow", [0.07, 0.01, 0.12], [0.11, h + 0.568, 0], 0.004, [0, 0, -0.15]).box("yellow", [0.16, 0.016, 0.022], [0, h + 0.657, 0], 0.006);
+    for (const s of [-1, 1]) t.cyl("dark", 0.026, 0.026, 0.022, [0, h + 0.54, s * 0.083], FLAT, 8);
+    if (board) t.box("timber", [0.19, 0.012, 0.15], [0.26, h + 0.27, 0], 0.003, [0, 0, 0.45]).box("white", [0.165, 0.004, 0.13], [0.257, h + 0.279, 0], 0, [0, 0, 0.45]).box("steel", [0.02, 0.014, 0.06], [0.327, h + 0.312, 0], 0, [0, 0, 0.45]);
   });
 }
 /** Saloon car, 2.9 long, drawn in white so that instance colours tint the body. */

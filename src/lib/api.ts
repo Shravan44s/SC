@@ -11,7 +11,7 @@ export async function call<T>(path: string, init?: RequestInit): Promise<T> {
   }
   return body as T;
 }
-/** Shared by 2D views and 3D scenes, so both always show the same data. Pass null to skip. */
+/** Shared by panels and 3D scenes, so both always show the same data. Pass null to skip. */
 export function useApi<T>(path: string | null) {
   return useQuery<T, ApiError>({ queryKey: [path], queryFn: () => call<T>(path!), enabled: path !== null, staleTime: 60_000, placeholderData: (prev) => prev });
 }

@@ -69,22 +69,22 @@ function LineRig({ line, i, n, self, floor, depth, chosen, hidden, maxStop, onPi
   useFly(self, { parent: floor, slot: [x, 0, 0], slotScale: LINE_SCALE, focused: chosen && depth >= 1, podium: LINE_PODIUM, parked: depth >= 1 && (!chosen || depth >= 2), park: chosen ? LINE_PARK : park, spawn: line.id });
   const open = chosen && depth === 1;
   return <group ref={self}>
-    <group position-y={0.55}><Pick size={[LINE_W, 1.1, LINE_D]} disabled={depth > 0} onPick={onPick}><group position-y={-0.55}>
+    <group position-y={0.55}><Pick hit size={[LINE_W, 1.1, LINE_D]} disabled={depth > 0} onPick={onPick}><group position-y={-0.55}>
       <LineBed status={line.status} running={depth <= 1} />
       {line.machines.map((m, j) => { const mx = machineX(j, line.machines.length), box = MACHINE_BOX(m); return <group key={m.name} position={[mx, 0, -0.08]} visible={m.name !== hidden}>
-        <group position-y={box[1] / 2}><Pick size={box} disabled={!open} onPick={() => onMachine(m)}><group position-y={-box[1] / 2}><MachineModel m={m} /></group></Pick></group>
+        <group position-y={box[1] / 2}><Pick hit size={box} disabled={!open} onPick={() => onMachine(m)}><group position-y={-box[1] / 2}><MachineModel m={m} /></group></Pick></group>
         {/* Stop minutes grow up beside each machine once the line is open. */}
         <GrowBar at={[box[0] / 2 + 0.06, 0, -0.2]} width={0.1} height={stopHeight(m, maxStop)} color={statusColor(t, m.status)} shown={open} />
-        {open && <Label position={[0, box[1] + 0.3, 0]} priority={2}><p className="font-semibold">{m.name}</p><p className="text-ink-2">{int(m.stopMinutes)} min stopped{m.topReason && <>, mostly {m.topReason.toLowerCase()}</>}</p></Label>}
+        {open && <Label position={[0, box[1] + 0.3, 0]} priority={2} onPick={() => onMachine(m)}><p className="font-semibold">{m.name}</p>{m.status !== "good" && <p className="text-ink-2">{int(m.stopMinutes)} min stopped</p>}</Label>}
       </group>; })}
     </group></Pick></group>
     {/* The line's own figures stand behind it: waste against its limit, and share of plan made. */}
     <GrowBar at={[-1.2, 0, -0.6]} width={0.2} height={line.wastePct * WASTE_H} limit={line.wasteLimitPct * WASTE_H} color={statusColor(t, over ? "bad" : "good")} />
     <Ring at={[1.2, 0.7, -0.6]} value={line.attainmentPct} status={line.attainmentPct < 95 ? "warn" : "good"} />
-    {depth === 0 && <Label position={[0, 1.6, 0]} priority={3}><p className="font-semibold">{line.name}</p><p className="text-ink-2">Waste {pct(line.wastePct, 2)} of {pct(line.wasteLimitPct, 1)} · {pct(line.attainmentPct, 0)} of plan</p></Label>}
+    {depth === 0 && <Label position={[0, 1.6, 0]} priority={3} onPick={onPick}><p className="font-semibold">{line.name}</p>{over && <p className="text-bad">Waste {pct(line.wastePct, 2)}</p>}</Label>}
     {open && <>
-      <Label position={[-1.2, line.wastePct * WASTE_H + 0.25, -0.6]} priority={1}><p className="font-medium">Waste {pct(line.wastePct, 2)}</p><p className="text-ink-2">Limit {pct(line.wasteLimitPct, 1)}</p></Label>
-      <Label position={[1.2, 1.15, -0.6]} priority={1}><p className="font-medium">{pct(line.attainmentPct, 0)} of plan</p><p className="text-ink-2">{msticks(line.actualMsticks)} of {msticks(line.plannedMsticks)}</p></Label>
+      {over && <Label position={[-1.2, line.wastePct * WASTE_H + 0.25, -0.6]} priority={1}><p className="font-medium text-bad">Waste {pct(line.wastePct, 2)}</p></Label>}
+      {line.attainmentPct < 95 && <Label position={[1.2, 1.15, -0.6]} priority={1}><p className="font-medium text-warn">{pct(line.attainmentPct, 0)} of plan</p></Label>}
     </>}
   </group>;
 }
@@ -97,7 +97,7 @@ function MachineRig({ m, parent, slot, depth, focused, spawn, maxStop }: { m: Ma
   return <group ref={self}>
     <MachineModel m={m} />
     <GrowBar at={[box[0] / 2 + 0.06, 0, -0.2]} width={0.1} height={stopHeight(m, maxStop)} color={statusColor(t, m.status)} shown={here} />
-    {here && <Label position={[box[0] / 2 + 0.06, stopHeight(m, maxStop) + 0.2, -0.2]} priority={3}><p className="font-semibold">{int(m.stopMinutes)} min stopped</p><p className="text-ink-2">{m.topReason ? `Mostly ${m.topReason.toLowerCase()}` : "No stops recorded"}</p></Label>}
+    {here && <Label position={[box[0] / 2 + 0.06, stopHeight(m, maxStop) + 0.2, -0.2]} priority={3}><p className="font-semibold">{int(m.stopMinutes)} min stopped</p></Label>}
   </group>;
 }
 
@@ -112,16 +112,18 @@ function Shelf({ self, batches, limit, depth, hidden, onPick }: { self: RefObjec
     <StackBodies items={bodies} />
     {rows.map((r) => <group key={r.b.id}>
       <GrowBar at={[r.x + size[0] / 2 + 0.05, 0, r.top[2]]} width={0.045} height={r.b.wastePct * BATCH_WASTE_H} limit={limit * BATCH_WASTE_H} color={r.color} shown={shown} />
+      {/* The whole stack is the target, not just its top carton. */}
+      <group position={[r.x, (r.cartons * size[1]) / 2, r.top[2]]}><Pick hit size={[size[0], r.cartons * size[1], size[2]]} disabled={!shown} onPick={() => onPick(r.b)}>{null}</Pick></group>
       <group position={[...r.top]}>
-        <group visible={r.b.id !== hidden}><Pick size={size} disabled={!shown} onPick={() => onPick(r.b)}>
-          <mesh castShadow><boxGeometry args={[size[0], size[1] * 0.96, size[2]]} /><meshStandardMaterial color={r.color} roughness={0.85} /></mesh>
+        <group visible={r.b.id !== hidden}>
+          <mesh castShadow raycast={() => null}><boxGeometry args={[size[0], size[1] * 0.96, size[2]]} /><meshStandardMaterial color={r.color} roughness={0.85} /></mesh>
           <mesh position={[0, size[1] / 2 + 0.001, 0]} rotation-x={-Math.PI / 2} raycast={() => null}><planeGeometry args={[0.05, size[2]]} /><meshStandardMaterial color={mix(r.color, "#ffffff", 0.45)} roughness={0.4} /></mesh>
-        </Pick></group>
+        </group>
         {r.b.anomaly && <group position={[-size[0] / 2 + 0.04, size[1] / 2, 0]}>
           <mesh position-y={0.18} raycast={() => null}><cylinderGeometry args={[0.008, 0.008, 0.36, 6]} /><meshStandardMaterial color={t.ink} /></mesh>
           <mesh position={[0.07, 0.3, 0]} raycast={() => null}><boxGeometry args={[0.13, 0.09, 0.008]} /><meshBasicMaterial color={t["bad-mark"]} toneMapped={false} /></mesh>
         </group>}
-        {shown && <Label position={[0, size[1] / 2 + 0.45, 0]} priority={r.b.anomaly ? 2 : 0}><p className="font-medium">{day(r.b.day)}{r.b.anomaly && <span className="text-bad"> · unusual</span>}</p><p className="text-ink-2">{pct(r.b.wastePct, 2)} waste</p></Label>}
+        {shown && <Label position={[0, size[1] / 2 + 0.45, 0]} priority={r.b.anomaly ? 2 : 0} onPick={() => onPick(r.b)}><p className="font-medium">{day(r.b.day)}{r.b.anomaly && <span className="text-bad"> · unusual</span>}</p>{r.b.anomaly && <p className="text-ink-2">{pct(r.b.wastePct, 2)} waste</p>}</Label>}
       </group>
     </group>)}
   </group>;
@@ -137,7 +139,6 @@ function BatchRig({ self, b, limit, parent, slot, depth, focused, pack, onPack }
   return <group ref={self}>
     <BatchCase self={self} open={focused && depth === 3} podium={BATCH_PODIUM} tint={statusColor(t, s.status)} print={{ id: b.id, blend: b.blend, day: day(b.day), waste: pct(b.wastePct, 2), flag: b.anomaly ? "UNUSUAL" : null }}
       hidden={pack} pickable={focused && depth === 3} onPick={onPack} />
-    {focused && depth === 3 && <Label position={[-CASE[0] / 2, CASE[1] / 2 + 0.5, 0]} priority={2}><p className="font-medium">{kg(b.leafKg)} leaf</p><p className="text-ink-2">{kg(b.wasteKg)} wasted · lots {b.lots.join(", ")}</p></Label>}
   </group>;
 }
 function PackRig({ parent, i, depth, focused, spawn, blend }: { parent: RefObject<Group | null>; i: number; depth: number; focused: boolean; spawn: string; blend: string }) {
@@ -200,14 +201,18 @@ export default function FactoryExplorer({ path, go, role, data, pad }: ExplorePr
     { crumb: pack !== null ? `Pack ${pack + 1}` : "Pack", hint: "Twenty sticks, packed seven, six, seven", shot: shot(4) },
   ];
 
-  const [mode, setMode] = useState("stock"), [flowLine, setFlowLine] = useState<string | null>(null);
+  const [mode, setMode] = useState("stock");
+  // The process view follows the line in the path. A machine or batch picked in the side panel is only drawn on the lines, so go there.
+  const key = path.join("/"), [seen, setSeen] = useState(key);
+  if (key !== seen) { setSeen(key); if (path.length > 1) setMode("stock"); }
   const modes = STOCK_OR_PROCESS(mode, setMode, "Lines");
   if (allowed && mode === "process") {
     const worst = [...lines].sort((a, b) => (b.wastePct - b.wasteLimitPct) - (a.wastePct - a.wasteLimitPct))[0];
-    const l = lines.find((x) => x.id === flowLine) ?? line ?? worst;
-    const pick = <div role="radiogroup" aria-label="Line" className="glass inline-flex gap-0.5 rounded-full p-0.5 text-xs">{lines.map((x) => <button key={x.id} type="button" role="radio" aria-checked={x.id === l?.id} onClick={() => setFlowLine(x.id)}
-      className={x.id === l?.id ? "min-h-8 rounded-full bg-accent px-3 font-medium text-white" : "min-h-8 rounded-full px-3 font-medium text-ink-2 hover:text-ink"}>{x.name}</button>)}</div>;
-    return <ProcessView key={l?.id} eyebrow={`${f?.factory ?? "Factory A"} · Process`} title={l ? `Inside ${l.name}` : "Inside the factory"} modes={modes} pad={pad} aside={pick}
+    const l = line ?? worst;
+    const openOf = (id: string) => { const m = l?.machines.find((x) => x.kind === id); return l && m ? { label: `Open ${m.name} and its batches`, onOpen: () => { setMode("stock"); go([l.id, m.name]); } } : null; };
+    const pick = <div role="radiogroup" aria-label="Line" className="glass inline-flex gap-0.5 rounded-full p-0.5 text-xs">{lines.map((x) => <button key={x.id} type="button" role="radio" aria-checked={x.id === l?.id} onClick={() => go([x.id])}
+      className={x.id === l?.id ? "min-h-8 rounded-full bg-accent px-3 font-medium text-accent-ink" : "min-h-8 rounded-full px-3 font-medium text-ink-2 hover:text-ink"}>{x.name}</button>)}</div>;
+    return <ProcessView key={l?.id} eyebrow={`${f?.factory ?? "Factory A"} · Process`} title={l ? `Inside ${l.name}` : "Inside the factory"} modes={modes} pad={pad} aside={pick} openOf={openOf}
       stations={l && f ? lineStations(l, f.days) : null}
       totals={l ? [{ label: "Waste", value: `${pct(l.wastePct, 2)} of ${pct(l.wasteLimitPct, 1)}` }, { label: "Made", value: `${pct(l.attainmentPct)} of plan` }, { label: "Stopped", value: `${int(l.stopMinutes)} min` }] : []} />;
   }
@@ -244,7 +249,7 @@ export default function FactoryExplorer({ path, go, role, data, pad }: ExplorePr
 
   const homeIndex = home ? lines.indexOf(home) : -1, homeRef = homeIndex >= 0 ? lineRefs[homeIndex]! : null;
   const mIndex = home && rigMachine ? home.machines.indexOf(rigMachine) : -1;
-  return <ExplorerShell eyebrow={`${f?.factory ?? "Factory A"} · Manufacturing`} levels={levels} depth={depth} onDepth={onDepth} title={title} subtitle={subtitle} status={status} cards={cards} aside={aside} pad={pad} ring={3.4} modes={allowed ? modes : undefined}>
+  return <ExplorerShell eyebrow={`${f?.factory ?? "Factory A"} · Manufacturing`} levels={levels} depth={depth} onDepth={onDepth} title={title} subtitle={subtitle} status={status} cards={cards} aside={aside} pad={pad} modes={allowed ? modes : undefined} locked={allowed ? undefined : { role, permission: "factory", what: "line and batch figures" }}>
     <group ref={floor} />
     {allowed ? lines.slice(0, lineRefs.length).map((l, i) => <LineRig key={l.id} line={l} i={i} n={lines.length} self={lineRefs[i]!} floor={floor} depth={depth} chosen={l.id === line?.id}
       hidden={l === home && rigMachine ? rigMachine.name : null} maxStop={maxStop} onPick={() => go([l.id])} onMachine={(m) => go([l.id, m.name])} />)

@@ -1,5 +1,5 @@
 @import "tailwindcss";
-@import "@fontsource-variable/hanken-grotesk";
+@import "@fontsource-variable/montserrat";
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 @custom-variant wall (@media (width >= 1920px));
 
@@ -15,8 +15,8 @@
   --series-1: #2f55d4; --series-2: #0f8a8a; --series-3: #a2559c; --leaf: #b98339; --leaf-deep: #86592a;
   --scene-bg: #dfe4ea; --scene-ground: #cdd4dc; --scene-grid: #b4bdc9; --scene-structure: #8b96a5; --scene-machine: #f2f4f7; --scene-light: #ffffff; --scene-fill: #c9d6f2;
   --ocean: #cfd9e6; --land: #93a3b8; --land-edge: #6f8199;
-  --glass: rgb(255 255 255 / 0.95); --glass-line: rgb(21 26 35 / 0.1);
-  --shadow: 0 1px 2px rgb(21 26 35 / 0.05), 0 8px 24px -12px rgb(21 26 35 / 0.18);
+  --glass: rgb(255 255 255 / 0.93); --glass-line: rgb(21 26 35 / 0.08);
+  --shadow: inset 0 1px 0 rgb(255 255 255 / 0.7), 0 1px 2px rgb(15 23 42 / 0.06), 0 12px 32px -12px rgb(15 23 42 / 0.22);
 }
 [data-theme="dark"] {
   color-scheme: dark;
@@ -32,36 +32,43 @@
   --shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 12px 32px -16px rgb(0 0 0 / 0.7);
 }
 @theme inline {
-  --font-sans: "Hanken Grotesk Variable", system-ui, sans-serif;
+  --font-sans: "Montserrat Variable", system-ui, sans-serif;
   --color-bg: var(--bg); --color-surface: var(--surface); --color-surface-2: var(--surface-2); --color-raised: var(--raised); --color-line: var(--line); --color-line-strong: var(--line-strong);
   --color-ink: var(--ink); --color-ink-2: var(--ink-2); --color-ink-3: var(--ink-3);
   --color-accent: var(--accent); --color-accent-ink: var(--accent-ink); --color-accent-soft: var(--accent-soft);
   --color-good: var(--good); --color-warn: var(--warn); --color-bad: var(--bad); --color-good-soft: var(--good-soft); --color-warn-soft: var(--warn-soft); --color-bad-soft: var(--bad-soft);
   --color-good-mark: var(--good-mark); --color-warn-mark: var(--warn-mark); --color-bad-mark: var(--bad-mark);
   --color-series-1: var(--series-1); --color-series-2: var(--series-2); --color-series-3: var(--series-3); --color-leaf: var(--leaf);
-  --radius-card: 14px; --radius-control: 9px;
+  --radius-card: 18px; --radius-control: 11px;
 }
 /* Type and spacing scale together on wall displays because everything is in rem. */
 html { font-size: 100%; }
 @media (width >= 1920px) { html { font-size: 112.5%; } }
 @media (width >= 2880px) { html { font-size: 162.5%; } }
-body { background: var(--bg); color: var(--ink); font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
+body { background: var(--bg); color: var(--ink); font-family: var(--font-sans); -webkit-font-smoothing: antialiased; letter-spacing: -0.006em; }
+h1, h2, h3 { letter-spacing: -0.02em; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 button, select, [role="button"] { cursor: pointer; }
 table { font-variant-numeric: tabular-nums; }
 @utility card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-card); }
-@utility glass { background: var(--glass); border: 1px solid var(--glass-line); border-radius: var(--radius-card); box-shadow: var(--shadow); }
+@utility glass { background: var(--glass); border: 1px solid var(--glass-line); border-radius: var(--radius-card); box-shadow: var(--shadow); backdrop-filter: blur(16px) saturate(1.4); }
 @keyframes skeleton { 50% { opacity: 0.55; } }
 @keyframes fade-up { from { opacity: 0; transform: translateY(4px); } }
 @utility fade-up { animation: fade-up 0.28s cubic-bezier(0.22, 1, 0.36, 1) both; }
 @keyframes fade-in { from { opacity: 0; } }
 @utility fade-in { animation: fade-in 0.6s ease-out both; }
-/* Entering a stop is one move: the valley camera flies into the site, the valley zooms past and blurs away,
-   and the stop's studio settles in as its own camera glides down. Leaving drops these and the valley eases back. */
-@keyframes dive-past { 0%, 45% { opacity: 1; transform: none; filter: none; } to { opacity: 0; transform: scale(1.18); filter: blur(8px); } }
-@utility dive-past { animation: dive-past 1.6s cubic-bezier(0.55, 0, 0.35, 1) both; }
-@keyframes stop-in { from { opacity: 0; transform: scale(0.94); filter: blur(6px); } }
-@utility stop-in { animation: stop-in 1s cubic-bezier(0.22, 1, 0.36, 1) 0.75s both; }
+/* Entering a stop: the valley camera pushes in, and the interior dissolves over it while both keep moving forward. Leaving is the same, quicker. */
+@keyframes stop-open { from { opacity: 0; } }
+@utility stop-open { animation: stop-open 0.6s cubic-bezier(0.4, 0, 0.2, 1) 0.3s backwards; }
+@keyframes stop-close { to { opacity: 0; } }
+@utility stop-close { animation: stop-close 0.4s cubic-bezier(0.4, 0, 0.2, 1) both; }
+/* The loader (components/ui/leaf.tsx). */
+@keyframes loader-turn { to { transform: rotate(1turn); } }
+@utility loader-turn { animation: loader-turn 1.5s linear infinite; }
+@keyframes leaf-draw { 0% { stroke-dashoffset: 1; opacity: 1; } 45%, 88% { stroke-dashoffset: 0; opacity: 1; } 100% { stroke-dashoffset: 0; opacity: 0; } }
+@utility leaf-draw { animation: leaf-draw 2.4s cubic-bezier(0.45, 0, 0.25, 1) infinite; }
+@keyframes leaf-fill { 0%, 32% { clip-path: inset(100% 0 0 0); opacity: 1; } 72%, 88% { clip-path: inset(0); opacity: 1; } 100% { clip-path: inset(0); opacity: 0; } }
+@utility leaf-fill { animation: leaf-fill 2.4s cubic-bezier(0.45, 0, 0.25, 1) infinite; }
 @utility skeleton { background: var(--surface-2); border-radius: 8px; animation: skeleton 1.4s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; } }
 @media (prefers-reduced-transparency: reduce) { :root, [data-theme="dark"] { --glass: var(--surface); } }

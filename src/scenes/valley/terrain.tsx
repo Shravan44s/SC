@@ -1,17 +1,19 @@
 "use client";
+import { stopOn } from "@/lib/features";
 import { useThree } from "@react-three/fiber";
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
-import { BufferAttribute, BufferGeometry, CanvasTexture, Color, DataTexture, DoubleSide, LinearFilter, LinearMipmapLinearFilter, Object3D, PlaneGeometry, RepeatWrapping, RGBAFormat, type InstancedMesh, type WebGLProgramParametersWithUniforms } from "three";
+import { BufferAttribute, BufferGeometry, CanvasTexture, Color, DoubleSide, Object3D, PlaneGeometry, RepeatWrapping, type InstancedMesh, type WebGLProgramParametersWithUniforms } from "three";
 import { Copies, type Item } from "@/scenes/shared/kit";
 import { useQuality } from "@/scenes/shared/quality";
 import { refreshShadows, useMotion } from "@/scenes/shared/scene-canvas";
 import { house, paints, truck } from "./land-farm";
 import { blend, Mass, paint, rng, smooth, type V3 } from "./land-kit";
-import { FIELDS, MAP, RIVER_HALF, ROAD_LENGTH, ROAD_POINTS, fieldColors, free, landY, paintGround, riverGap, riverX, roadAt, roadGap, roadS, roadZ, waterY, type RoadPoint } from "./land-map";
-import { LeafMaterial, MassMaterial, groundDetail, useTicks } from "./land-material";
-import { araucaria, broadleaf, bush, cropRow, farTree, gum, tuft } from "./land-plants";
+import { FIELDS, MAP, RIVER_HALF, ROAD_LENGTH, ROAD_POINTS, fieldColors, free, landY, paintGround, riverGap, riverX, roadAt, roadGap, roadS, roadZ, type RoadPoint } from "./land-map";
+import { GrassMaterial, LeafMaterial, MassMaterial, groundDetail, useTicks } from "./land-material";
+import { araucaria, bloom, broadleaf, bush, cropRow, farTree, gum, meadow, tuft } from "./land-plants";
 import { SITE } from "./layout";
 import { usePalette, type Palette } from "./palette";
+import { River } from "./water";
 
 /* ── Ground ──────────────────────────────────────────────── */
 /** Grid lines: fine where people look, wide toward the horizon. */
@@ -49,9 +51,9 @@ function groundGeometry(p: Palette) {
 const woods = (x: number, z: number) => Math.sin(x * 0.033 + 2) * Math.cos(z * 0.041 + 0.5) * 0.6 + Math.sin(x * 0.011 + z * 0.027) * 0.5 + 0.15;
 
 function Ground() {
-  const p = usePalette();
+  const p = usePalette(), detail = useQuality((s) => s.quality.detail);
   const geometry = useMemo(() => groundGeometry(p), [p]);
-  const map = useMemo(() => paintGround(p), [p]);
+  const map = useMemo(() => paintGround(p, (detail > 0.5 ? 1536 : 768) / MAP[2]), [p, detail]);
   const grain = useMemo(() => groundDetail(), []);
   useEffect(() => () => geometry.dispose(), [geometry]); useEffect(() => () => map.dispose(), [map]); useEffect(() => () => grain.dispose(), [grain]);
   const patch = useMemo(() => {
@@ -64,32 +66,18 @@ function Ground() {
           vec2 m = (vLand - vec2(${MAP[0].toFixed(1)}, ${MAP[1].toFixed(1)})) / vec2(${MAP[2].toFixed(1)}, ${MAP[3].toFixed(1)});
           vec2 edge = smoothstep(vec2(0.), vec2(.07), m) * smoothstep(vec2(0.), vec2(.07), 1. - m);
           float wide = texture2D(uGrain, vLand * .0047).r, mid = texture2D(uGrain, vLand.yx * .031 + .3).r, fine = texture2D(uGrain, vLand * .23).r;
+          float blade = texture2D(uGrain, vLand * vec2(.62, .47)).r, clump = texture2D(uGrain, vLand.yx * .087 + .6).r;
           vec3 wild = mix(vColor.rgb, uDry, smoothstep(.45, .72, wide) * .5);
           vec3 land = mix(wild, texture2D(uMap, m).rgb, edge.x * edge.y);
+          // Only where it is green: lush hollows, sun-bleached rises and clumps that catch the light.
+          float green = smoothstep(.0, .06, land.g - max(land.r, land.b));
+          land = mix(land, land * vec3(.66, .9, .6), green * smoothstep(.5, .3, clump) * .75);
+          land = mix(land, land * vec3(1.3, 1.16, .8), green * smoothstep(.54, .72, clump + (mid - .5) * .4) * .6);
+          land *= mix(1., .55 + .9 * blade, .35 + green * .4);
           diffuseColor.rgb = land * (.42 + 1.1 * fine) * (.5 + .9 * mid) * (.62 + .66 * wide) * ${p.night ? "1.4" : ".9"};`);
     };
   }, [p, map, grain]);
   return <mesh geometry={geometry} receiveShadow raycast={() => null}><meshLambertMaterial key={map.uuid} vertexColors onBeforeCompile={patch} customProgramCacheKey={() => `land-ground${p.night}`} /></mesh>;
-}
-
-/* ── Water ───────────────────────────────────────────────── */
-function River() {
-  const p = usePalette();
-  const geometry = useMemo(() => {
-    const pos: number[] = [], uv: number[] = [], nor: number[] = [], col: number[] = [], idx: number[] = [], deep = blend(p.water, p.forest, 0.45), shoal = blend(p.water, p.soil, 0.4); let n = 0;
-    // Five points across: clear at the edge, deep in the middle.
-    for (let z = -240; z <= 260; z += 3) { const x = riverX(z), y = waterY(z), w = (RIVER_HALF + 1.3) * Math.hypot(1, (riverX(z + 1) - riverX(z - 1)) / 2); for (const [o, a] of [[-1, 0.25], [-0.62, 0.8], [0, 0.96], [0.62, 0.8], [1, 0.25]] as const) { const c = o ? shoal.clone().lerp(deep, Math.abs(o) < 1 ? 0.65 : 0) : deep; pos.push(x + o * w, y, z); nor.push(0, 1, 0); uv.push((x + o * w) * 0.13, z * 0.05); col.push(c.r, c.g, c.b, a); } if (n) for (let i = 0; i < 4; i++) idx.push(n - 5 + i, n + i, n - 4 + i, n - 4 + i, n + i, n + 1 + i); n += 5; }
-    const g = new BufferGeometry(); g.setAttribute("position", new BufferAttribute(new Float32Array(pos), 3)); g.setAttribute("normal", new BufferAttribute(new Float32Array(nor), 3)); g.setAttribute("uv", new BufferAttribute(new Float32Array(uv), 2)); g.setAttribute("color", new BufferAttribute(new Float32Array(col), 4)); g.setIndex(idx); return g;
-  }, [p]);
-  const ripples = useMemo(() => {
-    const S = 64, d = new Uint8Array(S * S * 4), k = (Math.PI * 2) / S, h = (x: number, y: number) => Math.sin((x + 2 * y) * k) + 0.7 * Math.sin((3 * x - y) * k + 1) + 0.5 * Math.sin((2 * x + 5 * y) * k + 2) + 0.35 * Math.sin((7 * x + 3 * y) * k);
-    for (let y = 0, o = 0; y < S; y++) for (let x = 0; x < S; x++, o += 4) { d[o] = 128 + (h(x - 1, y) - h(x + 1, y)) * 60; d[o + 1] = 128 + (h(x, y - 1) - h(x, y + 1)) * 60; d[o + 2] = 235; d[o + 3] = 255; }
-    const t = new DataTexture(d, S, S, RGBAFormat); t.wrapS = t.wrapT = RepeatWrapping; t.generateMipmaps = true; t.minFilter = LinearMipmapLinearFilter; t.magFilter = LinearFilter; t.needsUpdate = true; return t;
-  }, []);
-  useEffect(() => () => { geometry.dispose(); ripples.dispose(); }, [geometry, ripples]);
-  const flow = useRef(ripples);
-  useMotion(true, (dt) => { flow.current.offset.y = (flow.current.offset.y - dt * 0.1) % 1; });
-  return <mesh geometry={geometry} receiveShadow raycast={() => null}><meshStandardMaterial vertexColors roughness={0.14} metalness={0.1} envMapIntensity={1.5} normalMap={ripples} normalScale={[0.7, 0.7]} transparent depthWrite={false} /></mesh>;
 }
 
 /* ── Road, bridge, poles, fences and far farms ───────────── */
@@ -103,7 +91,7 @@ function roadside(p: Palette) {
     strip(white, -2.02, -1.9, 0.02, 0.02); strip(white, 1.9, 2.02, 0.02, 0.02); if (i % 2) strip(white, -0.08, 0.08, 0.02, 0.02);
   }
   // Spurs up to each yard, flared where they meet the road.
-  for (const k of ["plant", "warehouse", "factory", "markets"] as const) {
+  for (const k of (["plant", "warehouse", "factory", "markets"] as const).filter(stopOn)) {
     const s = SITE[k], x = s.x, z0 = s.z + s.hd, z1 = roadZ(x) - 1.5, c = tar;
     if (z1 < z0) continue;
     const rows: [number, number][] = [[z0 - 0.6, 2], [z0 + (z1 - z0) * 0.5, 2.2], [z1 - (z1 - z0) * 0.2, 3.1], [z1, 4.6]];
@@ -187,21 +175,19 @@ function plant(detail: number): Record<Kind, Item[]> {
   const want = (k: Kind, n: number) => out[k].length < n * detail;
   for (let i = 0; i < 10000; i++) {
     const x = -205 + r() * 425, z = -158 + r() * 310, u = r(), bank = riverGap(x, z) < 11, edge = z > 30;
-    if (!free(x, z, 1)) continue;
+    if (!free(x, z, 1) || (bank && u > 0.34)) continue;
     if (!bank && !edge && woods(x, z) < -0.1 && u > 0.16) continue;
     const t = 0.82 + r() * 0.36, s = 0.78 + r() * 0.5, pick = r();
-    if (pick < 0.42 || bank) { if (want("broad", 300)) add("broad", x, z, s * 1.05, t); } else if (pick < 0.66) { if (want("gum", 190)) add("gum", x, z, s * 0.95, t); } else if (pick < 0.85) { if (want("pine", 100)) add("pine", x, z, s * 0.95, t); } else if (want("bush", 200)) add("bush", x, z, s * 1.2, t);
+    if (pick < 0.42 || bank) { if (want("broad", 125)) add("broad", x, z, s * 1.05, t); } else if (pick < 0.66) { if (want("gum", 58)) add("gum", x, z, s * 0.95, t); } else if (pick < 0.85) { if (want("pine", 38)) add("pine", x, z, s * 0.95, t); } else if (want("bush", 110)) add("bush", x, z, s * 1.2, t);
   }
   // Hedgerows along field edges.
   for (const f of FIELDS) {
     const [a, b, c] = f.pts, side = f.seed % 3 === 0 ? ([a, b] as const) : ([b, c] as const), n = Math.hypot(side[1][0] - side[0][0], side[1][1] - side[0][1]), dz = side[0] === a ? -1.6 : 0, dx = side[0] === a ? 0 : 1.7;
-    for (let d = 0; d < n; d += (1.6 + r() * 3.4) / Math.max(0.5, detail)) { const x = side[0][0] + ((side[1][0] - side[0][0]) * d) / n + dx, z = side[0][1] + ((side[1][1] - side[0][1]) * d) / n + dz, u = r(); if (roadGap(x, z) < 5.5 || riverGap(x, z) < 5) continue; const low = z > 20 && z < 60; add(u < 0.72 || low ? "bush" : u < 0.9 ? "broad" : "gum", x, z, u < 0.72 || low ? 1 + r() * 1.1 : 0.6 + r() * 0.35, 0.85 + r() * 0.35); }
+    for (let d = 0; d < n; d += (3 + r() * 6) / Math.max(0.5, detail)) { const x = side[0][0] + ((side[1][0] - side[0][0]) * d) / n + dx, z = side[0][1] + ((side[1][1] - side[0][1]) * d) / n + dz, u = r(); if (roadGap(x, z) < 5.5 || riverGap(x, z) < 5) continue; const low = z > 20 && z < 60; add(u < 0.86 || low ? "bush" : "broad", x, z, u < 0.86 || low ? 0.8 + r() * 0.8 : 0.6 + r() * 0.35, 0.85 + r() * 0.35); }
   }
-  // Planted windbreaks of eucalyptus behind the sites.
-  for (const [x0, x1, z] of [[-112, -58, -29], [42, 92, -32.5]] as const) for (let x = x0; x < x1; x += 2.6 / Math.max(0.5, detail)) add("gum", x + r(), z + r() * 1.6, 0.82 + r() * 0.3, 0.86 + r() * 0.2);
-  for (let i = 0; i < 15000 && want("far", 1650); i++) {
+  for (let i = 0; i < 15000 && want("far", 620); i++) {
     const q = r(), z = -62 - q * q * 330, x = 12 + (r() - 0.5) * (430 + -z * 0.9), y = landY(x, z);
-    if (woods(x, z) < 0.02 + r() * 0.2 || y < 1 || !free(x, z, 1.5, false)) continue;
+    if (woods(x, z) < 0.22 + r() * 0.2 || y < 1 || !free(x, z, 1.5, false)) continue;
     add("far", x, z, (0.8 + r() * 0.5) * (1 + smooth(-110, -340, z) * 1.5), 0.74 + r() * 0.42);
   }
   for (let i = 0; i < 9000 && want("tuft", 1000); i++) { const near = r() < 0.6, x = -150 + r() * 320, z = near ? roadZ(x) + (r() - 0.5) * 22 : -34 + r() * 76; if (roadGap(x, z) < 3.5 || (Math.abs(x - SITE.farms.x - 1) < 4 && z > 24) || riverGap(x, z) < RIVER_HALF + 0.4) continue; if (!free(x, z, 0.2, false)) continue; add(r() < 0.07 ? "bush" : "tuft", x, z, 0.6 + r() * 0.7, 0.85 + r() * 0.4); }
@@ -215,6 +201,33 @@ function Plants() {
   useEffect(() => () => Object.values(shapes).forEach((g) => g.dispose()), [shapes]);
   useEffect(() => refreshShadows(), [sets, shapes]);
   return <>{sets.flatMap(({ k, parts }) => parts.map((items, i) => <Copies key={k + i} items={items} geometry={shapes[k]} castShadow={k === "broad" || k === "gum" || k === "pine"}><LeafMaterial cut={k === "far" ? 0.3 : 0.4} /></Copies>))}</>;
+}
+
+/* ── Meadow ──────────────────────────────────────────────── */
+/** Wild flowers by drift: daisies, buttercups, lavender and a few poppies. */
+const PETALS = ["#ffffff", "#ffe27a", "#c9b3ff", "#ffffff", "#ff9c8a"];
+function meadowItems(detail: number) {
+  const r = rng(131), grass: Item[] = [], flowers: Item[] = [], pastures = FIELDS.filter((f) => f.crop === "pasture");
+  const add = (x: number, z: number) => {
+    const y = landY(x, z), v = 0.8 + r() * 0.42, dry = r() * 0.25, s = 0.7 + r() * 0.75, drift = Math.sin(x * 0.17 + 1.3) * Math.sin(z * 0.21) + Math.sin(x * 0.05 - z * 0.06) * 0.5;
+    grass.push({ pos: [x, y - 0.04, z], rot: [0, r() * 6.28, 0], scale: [s, s * (0.65 + r() * 0.6), s], color: new Color(v * (0.92 + dry), v, v * (0.9 - dry)) });
+    if (drift > 0.55 && r() < 0.5) flowers.push({ pos: [x + r() - 0.5, y, z + r() - 0.5], rot: [0, r() * 6.28, 0], scale: [s, 0.7 + r() * 0.5, s], color: new Color(PETALS[Math.floor(Math.abs(Math.sin(x * 0.04 + z * 0.03)) * 4.99)]!) });
+  };
+  const clear = (x: number, z: number) => roadGap(x, z) > 3.6 && riverGap(x, z) > RIVER_HALF + 1.2 && free(x, z, 0.2, false);
+  // Thickest near the road and the river, where the eye goes first.
+  for (let i = 0; i < 60000 && grass.length < 9000 * detail; i++) {
+    const k = r(), z0 = -70 + r() * 165, x = k < 0.25 ? riverX(z0) + (r() - 0.5) * 34 : -130 + r() * 270, z = k > 0.6 ? roadZ(x) + (r() - 0.5) * 34 : z0;
+    if (clear(x, z)) add(x, z);
+  }
+  for (const f of pastures) { const [a, b, c, d] = f.pts; if (a[1] < -70) continue; for (let i = 0; i < 750 * detail; i++) { const u = r(), v = r(); add((a[0] * (1 - u) + b[0] * u) * (1 - v) + (d[0] * (1 - u) + c[0] * u) * v, (a[1] * (1 - u) + b[1] * u) * (1 - v) + (d[1] * (1 - u) + c[1] * u) * v); } }
+  return { grass: thirds(grass), flowers };
+}
+function Meadow() {
+  const p = usePalette(), detail = useQuality((s) => s.quality.detail);
+  const { grass, flowers } = useMemo(() => meadowItems(detail), [detail]), blade = useMemo(() => meadow(p), [p]), petal = useMemo(() => bloom(), []);
+  useEffect(() => () => blade.dispose(), [blade]); useEffect(() => () => petal.dispose(), [petal]);
+  return <>{grass.map((items, i) => <Copies key={i} items={items} geometry={blade} castShadow={false}><GrassMaterial /></Copies>)}
+    <Copies items={flowers} geometry={petal} castShadow={false}><GrassMaterial /></Copies></>;
 }
 
 /* ── Traffic ─────────────────────────────────────────────── */
@@ -258,7 +271,7 @@ function Traffic() {
 function Trail() {
   const p = usePalette(), invalidate = useThree((s) => s.invalidate);
   const geometry = useMemo(() => {
-    const a = roadS(SITE.farms.x + 1), b = roadS(SITE.factory.x), pos: number[] = [], uv: number[] = [], idx: number[] = []; let n = 0;
+    const a = roadS(SITE.farms.x + 1), b = roadS((stopOn("factory") ? SITE.factory : SITE.warehouse).x), pos: number[] = [], uv: number[] = [], idx: number[] = []; let n = 0;
     for (const q of ROAD_POINTS) { if (q.s < a || q.s > b) continue; for (const o of [-1.75, 1.75]) { pos.push(q.x - q.dz * o, q.y + 0.09, q.z + q.dx * o); uv.push((q.s - a) / 19, o > 0 ? 1 : 0); } if (n) idx.push(n - 2, n - 1, n, n, n - 1, n + 1); n += 2; }
     const g = new BufferGeometry(); g.setAttribute("position", new BufferAttribute(new Float32Array(pos), 3)); g.setAttribute("uv", new BufferAttribute(new Float32Array(uv), 2)); g.setIndex(idx); return g;
   }, []);
@@ -274,7 +287,7 @@ function Trail() {
 }
 
 /** The land between the sites: hills, fields, river, road, trees and traffic. Each part arrives on its own tick. */
-export function Terrain({ trail }: { /** Light the road between farms and factory. */ trail: boolean }) {
-  const n = useTicks(4);
-  return <><Ground />{n > 0 && <><River /><Roadside /></>}{n > 1 && <Plants />}{n > 2 && <Crops />}{n > 3 && <Traffic />}{trail && <Trail />}</>;
+export function Terrain({ trail }: { /** Light the road between the farms and the last stop leaf reaches. */ trail: boolean }) {
+  const n = useTicks(5);
+  return <><Ground />{n > 0 && <><River /><Roadside /></>}{n > 1 && <Plants />}{n > 2 && <Crops />}{n > 3 && <Traffic />}{n > 4 && <Meadow />}{trail && <Trail />}</>;
 }

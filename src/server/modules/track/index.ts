@@ -1,11 +1,14 @@
 import "server-only";
 import { getDb } from "@/db/client";
 import * as t from "@/db/schema";
+import { stopOn } from "@/lib/features";
 import { AS_OF, addDays } from "@/lib/dates";
 import { day, dayYear, int, kg as kgText, msticks, pct } from "@/lib/format";
 import type { LotAgeing, Status, TrackItem, TrackKind, TrackStep, TrackView } from "@/lib/contracts";
 import { THRESHING_LOSS_EXPECTED_PCT, THRESHING_LOSS_HIGH_PCT, WET_AT_BUYING } from "@/lib/thresholds";
 import { getAgeing } from "../ageing";
+import { getRca } from "../factory";
+import { ageingProblem, buyingProblem, lineProblem, originProblem, threshingProblem } from "./diagnose";
 import { SRC, ratio, round, sum } from "../shared";
 
 type Db = Awaited<ReturnType<typeof load>>;
@@ -30,7 +33,10 @@ async function load() {
 
 /** Everything that can be tracked, for the search box. Recent batches only, newest first. */
 export async function getTrackItems(): Promise<TrackItem[]> {
-  const d = await load();
+  const [d, ageing] = await Promise.all([load(), getAgeing()]);
+  const flags = new Map<string, NonNullable<TrackItem["flag"]>>();
+  for (const s of d.steps) if (s.stage === "Threshing" && ratio(s.inputKg - s.outputKg, s.inputKg) * 100 > THRESHING_LOSS_EXPECTED_PCT) flags.set(s.lotId, { status: "warn", label: "Threshing loss high" });
+  for (const l of ageing.lots) if (l.status === "warn" || l.status === "bad") flags.set(l.id, { status: l.status, label: l.statusLabel });
   const grade = (id: string) => d.grades.find((g) => g.id === id)?.name ?? id;
   const farmer = new Map(d.farmers.map((f) => [f.id, f]));
   const cluster = new Map(d.clusters.map((c) => [c.id, c.name]));
@@ -38,9 +44,9 @@ export async function getTrackItems(): Promise<TrackItem[]> {
   const blend = new Map(d.blends.map((b) => [b.id, b.name]));
   const since = addDays(AS_OF, -90);
   return [
-    ...d.skus.map((s): TrackItem => ({ id: s.id, kind: "sku", label: s.name, detail: `${blend.get(s.blendId) ?? s.blendId}` })),
-    ...d.lots.map((l): TrackItem => ({ id: l.id, kind: l.kind, label: l.id, detail: `${l.kind === "green" ? "Green" : "Processed"}, ${l.offGrade ? "Off-grade" : grade(l.gradeId)}, crop ${l.cropYear}` })),
-    ...[...d.batches].reverse().filter((b) => b.day >= since).map((b): TrackItem => ({ id: b.id, kind: "batch", label: b.id, detail: `${blend.get(b.blendId) ?? b.blendId} on ${line.get(b.lineId) ?? b.lineId}, ${day(b.day)}` })),
+    ...(stopOn("markets") ? d.skus : []).map((s): TrackItem => ({ id: s.id, kind: "sku", label: s.name, detail: `${blend.get(s.blendId) ?? s.blendId}` })),
+    ...d.lots.map((l): TrackItem => ({ id: l.id, kind: l.kind, label: l.id, detail: `${l.kind === "green" ? "Green" : "Processed"}, ${l.offGrade ? "Off-grade" : grade(l.gradeId)}, crop ${l.cropYear}`, flag: flags.get(l.id) })),
+    ...(stopOn("factory") ? [...d.batches] : []).reverse().filter((b) => b.day >= since).map((b): TrackItem => ({ id: b.id, kind: "batch", label: b.id, detail: `${blend.get(b.blendId) ?? b.blendId} on ${line.get(b.lineId) ?? b.lineId}, ${day(b.day)}` })),
     ...d.farmers.map((f): TrackItem => ({ id: f.id, kind: "farmer", label: f.name, detail: `${f.id}, ${cluster.get(f.clusterId) ?? f.clusterId}` })),
     ...d.bales.map((b): TrackItem => ({ id: b.id, kind: "bale", label: b.id, detail: `${farmer.get(b.farmerId)?.name ?? b.farmerId}, ${grade(b.gradeId)}, ${dayYear(b.boughtOn)}` })),
   ];
@@ -85,7 +91,7 @@ function chainOf(d: Db, id: string): Chain | null {
 }
 
 const notYet = (stage: TrackStep["stage"], title: string, note: string | null): TrackStep =>
-  ({ stage, title, when: null, reached: false, status: "neutral", statusLabel: "Not yet", inputKg: null, outputKg: null, lossKg: null, lossPct: null, quality: null, facts: [], note, place: null });
+  ({ stage, title, when: null, reached: false, status: "neutral", statusLabel: "Not yet", inputKg: null, outputKg: null, lossKg: null, lossPct: null, quality: null, facts: [], note, problem: null, place: null });
 
 /** One item, from the farm that grew it to the market that sold it, with what it lost and how it is doing at each stop. */
 export async function getTrack(id: string): Promise<TrackView | null> {
@@ -103,6 +109,7 @@ export async function getTrack(id: string): Promise<TrackView | null> {
     return { inputKg, outputKg, lossKg, lossPct: round(ratio(lossKg, inputKg) * 100, 1), quality: round(ratio(sum(s.map((x) => x.qualityScore * x.inputKg)), inputKg), 1), when: s[0]!.startedOn };
   };
   const p = c.processed ?? undefined;
+  const priceOf = (gid: string) => d.grades.find((g) => g.id === gid)?.usdPerKg ?? 0;
   const steps: TrackStep[] = [];
 
   /* Farm */
@@ -111,13 +118,13 @@ export async function getTrack(id: string): Promise<TrackView | null> {
   const fs = farmerIds.map((x) => farmerOf.get(x)).filter((f) => !!f);
   const clusterIds = [...new Set(fs.map((f) => f.clusterId))];
   steps.push(fs.length ? {
-    stage: "Farm", title: fs.length === 1 ? fs[0]!.name : `${int(fs.length)} farmers`, when: null, reached: true, status: "good", statusLabel: "Known origin",
+    stage: "Farm", title: fs.length === 1 ? fs[0]!.name : `${int(fs.length)} farmers`, when: null, reached: true, status: "good", statusLabel: "Known origin", problem: null,
     inputKg: null, outputKg: null, lossKg: null, lossPct: null, quality: null,
     facts: [{ label: "Cluster", value: names(clusterIds.map((x) => clusterName.get(x) ?? x)) }, { label: fs.length === 1 ? "Farmer" : "Farmers", value: names(fs.map((f) => f.name)) },
       { label: "Land", value: `${round(sum(fs.map((f) => f.hectares)), 1)} ha` }],
     note: c.following && c.kind === "farmer" ? `Following their latest delivery, ${c.following}.` : null,
     place: { at: "farms", path: clusterIds.length === 1 ? [clusterIds[0]!, ...(fs.length === 1 ? [fs[0]!.id] : [])] : [] },
-  } : { ...notYet("Farm", "Origin not recorded", "This leaf came from stock bought before farm-level records began."), status: "warn", statusLabel: "Not traced" });
+  } : { ...notYet("Farm", "Origin not recorded", "This leaf came from stock bought before farm-level records began."), status: "warn", statusLabel: "Not traced", problem: originProblem() });
 
   /* Buying */
   if (c.bales.length) {
@@ -133,6 +140,7 @@ export async function getTrack(id: string): Promise<TrackView | null> {
       facts: [{ label: "Bought", value: dates[0] === dates.at(-1) ? dayYear(dates[0]!) : `${day(dates[0]!)} to ${dayYear(dates.at(-1)!)}` }, { label: "Weight", value: kgText(kgIn) },
         { label: "Moisture", value: `${pct(moisture)}, wet above ${WET_AT_BUYING}%` }, { label: "Grade", value: names([...new Set(c.bales.map((b) => grade(b.gradeId)))]) }],
       note: buying ? `Reception loss is for the whole lot ${p!.id}.` : null,
+      problem: buyingProblem(c.bales, d.bales, (x) => { const g = farmerOf.get(x); return g ? { id: g.clusterId, name: clusterName.get(g.clusterId) ?? g.clusterId } : null; }),
       place: one && f ? { at: "farms", path: [f.clusterId, f.id, one.id] } : clusterIds.length === 1 ? { at: "farms", path: [clusterIds[0]!] } : null,
     });
   } else steps.push(notYet("Buying", "No bale cards", null));
@@ -146,6 +154,10 @@ export async function getTrack(id: string): Promise<TrackView | null> {
       statusLabel: status === "good" ? "Expected loss" : status === "warn" ? "Loss a little high" : "Loss high",
       ...th, facts: [{ label: "Lot", value: `${p.id}, ${p.offGrade ? "Off-grade" : grade(p.gradeId)}` }, { label: "Loss", value: `${pct(th.lossPct)}, expected up to ${THRESHING_LOSS_EXPECTED_PCT}%` }, { label: "Quality", value: `${th.quality} of 100` }],
       note: null, place: { at: "plant", path: [p.id] },
+      problem: threshingProblem({
+        lossPct: th.lossPct, inputKg: th.inputKg, usdPerKg: priceOf(p.gradeId), inputMoisture: c.bales.length ? round(ratio(sum(c.bales.map((b) => b.moisturePct * b.weightKg)), sum(c.bales.map((b) => b.weightKg))), 1) : null,
+        otherLosses: d.lots.filter((l) => l.id !== p.id).map((l) => flow(l.id, "Threshing")?.lossPct).filter((v) => v !== undefined),
+      }),
     });
   } else steps.push(notYet("Threshing", c.greens.length ? `${names(c.greens.map((g) => g.id), 2)} waits for threshing` : "Not threshed yet", c.greens[0] ? `${kgText(c.greens[0].currentKg)} of green leaf in the receiving store.` : null));
 
@@ -160,7 +172,7 @@ export async function getTrack(id: string): Promise<TrackView | null> {
       facts: a ? [{ label: "In stock", value: kgText(a.currentKg) }, { label: "Window", value: a.daysLeft === null ? "Not started" : a.daysLeft >= 0 ? `${int(a.daysLeft)} days left, closes ${dayYear(a.windowCloses!)}` : `Closed ${dayYear(a.windowCloses!)}` },
         { label: "Moisture", value: a.moisturePct === null ? "No sample" : `${pct(a.moisturePct)}, target ${a.moistureRange[0]} to ${a.moistureRange[1]}%` },
         { label: "Store humidity", value: `${round(a.humidityPct, 0)}%, dry store ${a.humidityMaxPct}% max` }, { label: "Next", value: a.actionLabel }] : [],
-      note: a?.reason ?? null, place: a ? { at: "warehouse", path: [aisleOf(a), a.id] } : null,
+      note: a?.reason ?? null, problem: a ? ageingProblem(a, ageing.shelf.find((x) => x.id === a.id)) : null, place: a ? { at: "warehouse", path: [aisleOf(a), a.id] } : null,
     });
   } else steps.push(notYet("Ageing", "Not in storage yet", null));
 
@@ -173,12 +185,14 @@ export async function getTrack(id: string): Promise<TrackView | null> {
     const over = line && wastePct > line.wasteLimitPct;
     const recent = b.day >= addDays(AS_OF, -FACTORY_WINDOW_DAYS);
     const blend = d.blends.find((x) => x.id === b.blendId);
+    const rca = over && stopOn("factory") ? await getRca(b.lineId, FACTORY_WINDOW_DAYS) : null;
     steps.push({
       stage: "Line", title: `${b.id} on ${line?.name ?? b.lineId}`, when: b.day, reached: true, status: over ? "bad" : "good", statusLabel: over ? "Waste over limit" : "Waste in limit",
       inputKg: leaf || b.leafKg, outputKg: leaf ? leaf - waste : null, lossKg: leaf ? waste : null, lossPct: leaf ? wastePct : null, quality: null,
       facts: [{ label: "Blend", value: blend?.name ?? b.blendId }, ...(p ? [{ label: `From ${p.id}`, value: kgText(fromLot) }] : []),
         { label: "Waste", value: `${pct(wastePct, 2)}, limit ${line ? pct(line.wasteLimitPct) : "not set"}` }, ...(uses > 1 ? [{ label: "Batches with this lot", value: int(uses) }] : [])],
       note: uses > 1 ? `Showing the latest of ${int(uses)} batches that used ${p!.id}.` : null,
+      problem: rca ? lineProblem(rca, p ? priceOf(p.gradeId) : 0) : null,
       place: { at: "factory", path: recent ? [b.lineId, `Maker ${b.lineId.replace(/\D/g, "")}`, b.id] : [b.lineId] },
     });
   } else {
@@ -195,7 +209,7 @@ export async function getTrack(id: string): Promise<TrackView | null> {
     const top = byMarket[0], site = top ? d.sites.find((s) => s.kind === "market" && s.name === top.m) : undefined;
     const skuNames = c.skuIds.map((s) => d.skus.find((x) => x.id === s)?.name ?? s);
     steps.push({
-      stage: "Market", title: names(skuNames), when: lastMonth || null, reached: true, status: "good", statusLabel: "Shipped",
+      stage: "Market", title: names(skuNames), when: lastMonth || null, reached: true, status: "good", statusLabel: "Shipped", problem: null,
       inputKg: null, outputKg: null, lossKg: null, lossPct: null, quality: null,
       facts: [{ label: "Made in this batch", value: msticks(sum(made.map((x) => x.msticks))) + " sticks" }, ...byMarket.map((x) => ({ label: x.m, value: `${msticks(x.ms)} sticks` }))],
       note: byMarket.length ? "Market split is the brand's shipments last month. Packs from one batch are not tracked to a region." : null,
@@ -203,6 +217,9 @@ export async function getTrack(id: string): Promise<TrackView | null> {
     });
   } else steps.push(notYet("Market", "Not shipped yet", null));
 
+  // The trail ends at the last stop that is switched on.
+  const on = steps.filter((s) => (s.stage !== "Line" || stopOn("factory")) && (s.stage !== "Market" || stopOn("markets")));
+  steps.splice(0, steps.length, ...on);
   const reached = steps.filter((s) => s.reached);
   const last = reached.at(-1)!;
   // What is left of every 100 kg bought, from the lot's own stage records up to the last stop reached.
@@ -216,6 +233,6 @@ export async function getTrack(id: string): Promise<TrackView | null> {
   return {
     id, kind: c.kind, label: c.label, focus, steps, status: worst, keptPer100: flows.length ? round(kept, 1) : null,
     summary: `${c.label} ${where}.${flag ? ` ${flag.stage}: ${flag.statusLabel.toLowerCase()}.` : ""}`,
-    sources: [SRC.bales, SRC.movements, SRC.lots, SRC.mes, SRC.shipments],
+    sources: [SRC.bales, SRC.movements, SRC.lots, ...(stopOn("factory") || stopOn("markets") ? [SRC.mes] : []), ...(stopOn("markets") ? [SRC.shipments] : [])],
   };
 }

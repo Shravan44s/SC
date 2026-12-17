@@ -9,6 +9,8 @@ export interface ValleyProps {
   trace: ReadonlySet<string> | null; data: ValleyData;
   /** Pixels covered by panels, so the subject is framed in what is left. */
   pad: { right: number; bottom: number; top: number };
+  /** Called once the whole valley is built and drawn. */
+  onReady?: () => void;
   /** Covered by a stop explorer: stop drawing. */
   paused?: boolean;
 }

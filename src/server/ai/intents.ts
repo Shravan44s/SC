@@ -117,7 +117,7 @@ export const INTENTS: Intent[] = [
       const text = `${e.factory.name} made ${pct(e.factory.attainmentPct)} of plan from ${day(e.from)} to ${day(e.to)}: ${msticks(e.factory.actual)} of ${msticks(e.factory.plan)} sticks. ${causes.slice(0, 2).map((c) => `${c.label} cost ${dec1(c.points)} points.`).join(" ")}`;
       return { text, sources: e.sources, href: "/?at=factory&view=plan", table: table(["Cause", "Lost sticks", "Points", "Detail"], causes.map((c) => [c.label, msticks(c.msticks), dec1(c.points), c.detail])) };
     } },
-  { id: "markets", about: "shipments against demand by market", permission: "execution",
+  { id: "markets", about: "shipments against demand by market", permission: "shipments",
     match: [[/\bmarkets?\b/i, 3], [/\bship(ment|ments|ped|ping)?\b/i, 4], [/north-?east|south-?east|brazil south/i, 4]],
     run: async () => {
       const e = await getExecution(DAYS), worst = [...e.markets].sort((a, b) => a.attainmentPct - b.attainmentPct)[0];

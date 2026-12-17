@@ -149,6 +149,6 @@ function ClusterLabel({ cluster, data, selected, onPick }: { cluster: Cluster; d
   if (!site) return null;
   const stat = site.stats.find((s) => /moisture/i.test(s.label));
   return <Label position={cluster.label} interactive priority={selected ? 6 : 3}>
-    <button type="button" tabIndex={-1} onClick={onPick} className="block text-left"><span className="block text-sm font-semibold">{site.name}</span>{stat && <span className="block whitespace-nowrap text-ink-2">{stat.label} {stat.value}</span>}</button>
+    <button type="button" tabIndex={-1} onClick={onPick} className="block text-left"><span className="block text-sm font-semibold">{site.name}</span>{stat && site.status !== "good" && <span className="block whitespace-nowrap text-warn">Moisture {stat.value}</span>}</button>
   </Label>;
 }

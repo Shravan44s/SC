@@ -40,7 +40,7 @@ const ROW = 72;
 /** All lettering of one stop in one texture and one draw call. */
 export function Signs({ items, lit = 0 }: { items: Sign[]; lit?: number }) {
   const { geometry, material, texture } = useMemo(() => {
-    const c = document.createElement("canvas"), g = c.getContext("2d")!, font = `700 46px 'Hanken Grotesk Variable', system-ui, sans-serif`;
+    const c = document.createElement("canvas"), g = c.getContext("2d")!, font = `700 46px 'Montserrat Variable', system-ui, sans-serif`;
     g.font = font;
     // Pack words left to right, so few signs need only a small texture.
     const cells: { x: number; y: number; w: number }[] = [];

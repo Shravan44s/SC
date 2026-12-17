@@ -3,7 +3,6 @@ import { useMemo, useRef } from "react";
 import type { Group, MeshLambertMaterial } from "three";
 import { Label } from "@/scenes/shared/label";
 import { useMotion } from "@/scenes/shared/scene-canvas";
-import { pct } from "@/lib/format";
 import type { Mason } from "./build-mason";
 import { Built, Flow, Lid, Signs, Steam, useBuilt, useSurface, type Sign } from "./build-parts";
 import { FLAT, airUnit, belt, bollard, boxTruck, canopy, cyclone, dockDoor, forklift, gutter, lampPost, pallet, roofVent, silo, worker } from "./build-props";
@@ -178,16 +177,15 @@ function Inside({ solid, active }: { solid: MeshLambertMaterial; active: boolean
 const STEPS = [["Feed", [-9.4, 2.7, BACK]], ["Threshing", [2.5, 4.4, BACK]], ["Drying", [2.9, 3.5, FRONT]], ["Packing", [-5.4, 2.4, FRONT]]] as const;
 const STACKS: [number, number, number][] = [[-14.3, 8.6, -0.7], [13.2, 9.1, 1.35]];
 
-export function Plant({ active, data }: StopProps) {
+export function Plant({ active }: StopProps) {
   const p = usePalette(), solid = useSurface();
   const signs = useMemo<Sign[]>(() => [{ text: "THRESHING PLANT", pos: [-2, EAVE - 0.36, Z1 + 0.11], h: 0.34, color: "#ffffff" }], []);
-  const lost = data.stages?.find((s) => s.name === "Threshing");
   return <>
     <Built draw={base} material={solid} />
     <Lid active={active} draw={lid} signs={signs} solid={solid} models={MODELS} inside={<Inside solid={solid} active={active} />} />
     <Signs items={YARD} />
     {active && <Steam from={STACKS} p={p} />}
-    {active && STEPS.map(([name, at]) => <Label key={name} position={at} priority={2}><p className="whitespace-nowrap font-semibold">{name}</p>{name === "Threshing" && lost && <p className="whitespace-nowrap text-ink-2">{pct(lost.lossPct)} lost here</p>}</Label>)}
+    {active && STEPS.map(([name, at]) => <Label key={name} position={at} priority={2}><p className="whitespace-nowrap font-semibold">{name}</p></Label>)}
   </>;
 }
 const YARD: Sign[] = [{ text: "DOCK", pos: [5.8, 0.06, 8.9], h: 0.5, flat: true, color: "#f2efe6" }];

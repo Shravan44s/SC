@@ -57,9 +57,9 @@ export default function Explorer({ path, go, role, data, pad }: ExploreProps) {
   const label = lots?.find((l) => l.id === lotId)?.label;
 
   const levels: Level[] = [
-    { crumb: "All lots", hint: "Pick a lot's stack to follow its leaf through every stage", shot: { pos: [0, 5.8, 11.6], target: [0, 1.1, -0.3] } },
-    { crumb: lotId ?? "Lot", hint: "Pick a stage to see what came out and what was lost", shot: { pos: [0, 3.6, 12.6], target: [0, 2.0, 0] } },
-    { crumb: picked?.name ?? "Stage", hint: "Kept on the left, lost on the right", shot: { pos: [0.7, 3.4, 10.4], target: [0.1, 1.25, 1.5] } },
+    { crumb: "All lots", hint: "Pick a lot's stack to follow its leaf through every stage", shot: { pos: [0, 8.4, 10.4], target: [0, 1.1, -0.3], box: [[-4.3, 0, -3.4], [4.4, 2.4, 1.9]] } },
+    { crumb: lotId ?? "Lot", hint: "Pick a stage to see what came out and what was lost", shot: { pos: [0, 3.6, 12.6], target: [0, 2.0, 0], box: [[-(stages?.length ?? 3) * 0.6 - 0.9, 0, -0.6], [(stages?.length ?? 3) * 0.6 + 0.9, 2.7, 0.8]] } },
+    { crumb: picked?.name ?? "Stage", hint: "Kept on the left, lost on the right", shot: { pos: [0.7, 3.4, 10.4], target: [0.1, 1.25, 1.5], box: [[-2.6, 0, 0.8], [2.5, 2.6, 2.7]] } },
   ];
   const onDepth = (d: number) => go(path.slice(0, d));
   const eyebrow = STOP_INFO.plant.label;

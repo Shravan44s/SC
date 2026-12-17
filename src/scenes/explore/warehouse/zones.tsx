@@ -3,7 +3,7 @@ import { useFrame } from "@react-three/fiber";
 import { useMemo, useRef } from "react";
 import type { Group } from "three";
 import type { LotAgeing, Status } from "@/lib/contracts";
-import { mt, pct } from "@/lib/format";
+import { pct } from "@/lib/format";
 import { DRY_STORE_MAX_HUMIDITY } from "@/lib/thresholds";
 import { useTokens } from "@/lib/tokens";
 import { Label } from "@/scenes/shared/label";
@@ -29,7 +29,7 @@ export function zonesOf(lots: LotAgeing[]): Zone[] {
 }
 
 /** A forklift that carries one pallet from a wet store to the dry one, over and over, while the move is still to do. */
-function Forklift({ from, to, label }: { from: V3; to: V3; label: string }) {
+function Forklift({ from, to }: { from: V3; to: V3 }) {
   const t = useTokens(), g = useRef<Group>(null), still = useReducedMotion();
   useFrame(({ clock }) => {
     if (!g.current) return;
@@ -45,7 +45,6 @@ function Forklift({ from, to, label }: { from: V3; to: V3; label: string }) {
     <mesh position={[0, 0.48, -0.08]} castShadow><boxGeometry args={[0.3, 0.26, 0.26]} /><meshStandardMaterial color={t["scene-machine"]} transparent opacity={0.6} /></mesh>
     <mesh position={[0, 0.45, 0.3]} castShadow><boxGeometry args={[0.3, 0.7, 0.04]} /><meshStandardMaterial color={t["scene-machine"]} /></mesh>
     <mesh name="load" position={[0, 0.3, 0.46]} castShadow><boxGeometry args={[0.32, 0.3, 0.3]} /><meshStandardMaterial color={t.leaf} roughness={0.8} /></mesh>
-    <Label position={[0, 1.1, 0]} priority={4}><p className="whitespace-nowrap font-semibold">{label}</p></Label>
   </group>;
 }
 
@@ -64,6 +63,8 @@ export function ZonesScene({ zones, picked, onPick }: { zones: Zone[]; picked: s
       return <group key={z.id} position={[x, 0, 0]}>
         <Pick size={[ZONE_W, 0.1, ZONE_D]} onPick={() => onPick(z.id)}>
           <mesh position-y={0.02} receiveShadow><boxGeometry args={[ZONE_W, 0.04, ZONE_D]} /><meshStandardMaterial color={t["scene-structure"]} roughness={0.8} /></mesh>
+          {/* Takes the pointer for the pallets standing on the floor. */}
+          <mesh position-y={0.45}><boxGeometry args={[ZONE_W, 0.9, ZONE_D]} /><meshBasicMaterial transparent opacity={0} depthWrite={false} colorWrite={false} /></mesh>
         </Pick>
         <mesh position={[0, 0.045, ZONE_D / 2 - 0.03]} raycast={() => null}><boxGeometry args={[ZONE_W, 0.02, 0.05]} /><meshBasicMaterial color={color} toneMapped={false} /></mesh>
         {on && <mesh position-y={0.05} rotation-x={-Math.PI / 2} raycast={() => null}><ringGeometry args={[1.5, 1.58, 48]} /><meshBasicMaterial color={t.accent} toneMapped={false} /></mesh>}
@@ -75,14 +76,13 @@ export function ZonesScene({ zones, picked, onPick }: { zones: Zone[]; picked: s
           <mesh position-y={(z.humidity / 100) * HUM_H / 2} raycast={() => null}><cylinderGeometry args={[0.13, 0.13, (z.humidity / 100) * HUM_H, 20]} /><meshStandardMaterial color={color} roughness={0.4} /></mesh>
           <mesh position-y={(DRY_STORE_MAX_HUMIDITY / 100) * HUM_H} rotation-x={Math.PI / 2} raycast={() => null}><torusGeometry args={[0.22, 0.02, 8, 32]} /><meshBasicMaterial color={t.ink} toneMapped={false} /></mesh>
         </group>
-        <Label position={[0, HUM_H + 0.5, 0]} priority={on ? 5 : z.status === "bad" ? 3 : 2}>
+        <Label position={[0, HUM_H + 0.5, 0]} priority={on ? 5 : z.status === "bad" ? 3 : 2} onPick={() => onPick(z.id)}>
           <p className="whitespace-nowrap font-semibold">{z.name}</p>
-          <p className="whitespace-nowrap tabular-nums text-ink-2">{pct(z.humidity, 0)} humidity, {z.temp} °C</p>
-          <p className="whitespace-nowrap tabular-nums text-ink-2">{mt(z.kg)} in {z.lots.length} {z.lots.length === 1 ? "lot" : "lots"}</p>
+          {z.status !== "good" && <p className="whitespace-nowrap tabular-nums text-ink-2">{pct(z.humidity, 0)} humidity</p>}
         </Label>
       </group>;
     })}
-    {dryIndex >= 0 && moves.map(({ l, i }, k) => <Forklift key={l.id} from={[zoneX(i, n), 0, ZONE_D / 2 + 0.5 + k * 0.3]} to={[zoneX(dryIndex, n), 0, ZONE_D / 2 + 0.5 + k * 0.3]} label={`${l.id} to ${zones[dryIndex]!.name}`} />)}
+    {dryIndex >= 0 && moves.map(({ l, i }, k) => <Forklift key={l.id} from={[zoneX(i, n), 0, ZONE_D / 2 + 0.5 + k * 0.3]} to={[zoneX(dryIndex, n), 0, ZONE_D / 2 + 0.5 + k * 0.3]} />)}
   </group>;
 }
-export const ZONES_SHOT = { pos: [0, 5.2, 9.6] as const, target: [0, 0.9, 0.4] as const, fit: 3 * (ZONE_W + GAP) + 0.6 };
+export const ZONES_SHOT = { pos: [0, 5.2, 9.6] as const, target: [0, 0.9, 0.4] as const, box: [[-4.9, 0, -1.1], [4.9, 2.4, 2.3]] as const };

@@ -3,7 +3,7 @@ import { useFrame } from "@react-three/fiber";
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { CanvasTexture, DoubleSide, RepeatWrapping, SRGBColorSpace, type Group, type MeshLambertMaterial, type Texture } from "three";
 import type { JourneyStage } from "@/lib/contracts";
-import { dec1, int, kg, mt, pct } from "@/lib/format";
+import { kg, mt, pct } from "@/lib/format";
 import { useTokens } from "@/lib/tokens";
 import { Copies, FloorText, setCursor, type Item } from "@/scenes/shared/kit";
 import { Label } from "@/scenes/shared/label";
@@ -81,10 +81,11 @@ function Stack({ layers, solid }: { layers: number; solid: MeshLambertMaterial }
 }
 /** Bars are judged against the other lots: half a point over the average threshing loss is worth a look. */
 export const barStatus = (r: LotRow, rows: LotRow[]) => (r.lossPct > rows.reduce((a, x) => a + x.lossPct, 0) / Math.max(1, rows.length) + 0.5 ? "warn" : "good");
-function LotTag({ r, top }: { r: LotRow; top: number }) {
-  return <Label position={[0, top + r.lossPct * BAR_PER_PCT + 0.32, 0]} priority={r.lossPct}>
+/** A short tag, so twelve of them fit side by side. The lot under the pointer shows its weight as well. */
+function LotTag({ r, top, full, warn }: { r: LotRow; top: number; full: boolean; warn: boolean }) {
+  return <Label position={[0, top + r.lossPct * BAR_PER_PCT + 0.32, 0]} priority={full ? 100 : r.lossPct} className={full ? undefined : "px-1.5 py-1"}>
     <p className="whitespace-nowrap font-semibold">{r.id}</p>
-    <p className="whitespace-nowrap tabular-nums text-ink-2">{pct(r.lossPct)} lost · {mt(r.packedKg)}</p>
+    {(full || warn) && <p className="whitespace-nowrap tabular-nums text-ink-2">{full ? `${pct(r.lossPct)} lost · ${mt(r.packedKg)}` : pct(r.lossPct)}</p>}
   </Label>;
 }
 
@@ -118,7 +119,7 @@ export function Rack({ rows, hidden, depth, rackRef, onPick }: { rows: LotRow[];
       const top = stackTop(r.layers);
       return <group key={r.id} position={[r.slot[0], 0, r.slot[2]]}>
         <Bar at={[0, top, 0]} height={r.lossPct * BAR_PER_PCT} width={0.2} color={statusColor(t, barStatus(r, rows))} />
-        {live && <LotTag r={r} top={top} />}
+        {live && <LotTag r={r} top={top} full={over === r.id} warn={barStatus(r, rows) === "warn"} />}
       </group>;
     })}
   </group>;
@@ -155,7 +156,7 @@ export function LotMass({ row, stages, depth, stage, rackRef, massRef, onOpen, o
     <group ref={closed}>
       <group position-y={top / 2}><Pick size={[0.9, top, 0.9]} disabled={depth !== 0} onPick={onOpen}><group position-y={-top / 2}><Stack layers={row.layers} solid={solid} /></group></Pick></group>
       <Bar at={[0, top, 0]} height={row.lossPct * BAR_PER_PCT} width={0.2} color={color} />
-      {depth === 0 && <LotTag r={row} top={top} />}
+      {depth === 0 && <LotTag r={row} top={top} full={false} warn={color !== statusColor(t, "good")} />}
     </group>
     {stages?.map((s, i) => {
       const before = i === 0 ? 100 : stages[i - 1]!.remainingPer100, kept = (s.remainingPer100 / 100) * H, lost = Math.max(0.02, ((before - s.remainingPer100) / 100) * H), all = (before / 100) * H;
@@ -173,8 +174,7 @@ export function LotMass({ row, stages, depth, stage, rackRef, massRef, onOpen, o
           </group></Pick></group>
           {live && <Label position={[0, all + 0.45, 0]} priority={s === worst ? 3 : 2}>
             <p className="whitespace-nowrap font-semibold">{s.name}</p>
-            <p className="whitespace-nowrap tabular-nums text-ink-2">{int(s.remainingPer100)} of 100 kg left</p>
-            <p className="whitespace-nowrap tabular-nums text-ink-2">−{pct(s.lossPct)}{s.plannedLoss ? ", planned" : ""} · Q {dec1(s.quality)}</p>
+            {s === worst && <p className="whitespace-nowrap tabular-nums text-ink-2">−{pct(s.lossPct)}, not planned</p>}
           </Label>}
         </group>
         {/* The step down to the next stage, so the columns read as one falling line. */}
@@ -184,7 +184,6 @@ export function LotMass({ row, stages, depth, stage, rackRef, massRef, onOpen, o
     {/* What was bought: 100 kg, the line every column falls from. */}
     {n > 0 && depth >= 1 && <group position={[0, PLINTH + H, -BW / 2]}>
       <mesh raycast={() => null}><boxGeometry args={[n * COL, 0.015, 0.015]} /><meshBasicMaterial color={t["ink-3"]} transparent opacity={0.6} toneMapped={false} /></mesh>
-      {depth === 1 && <Label position={[-(n * COL) / 2 - 0.3, 0, 0]}><p className="whitespace-nowrap text-ink-2">100 kg bought</p></Label>}
     </group>}
   </group>;
 }
@@ -263,9 +262,7 @@ export function StageSplit({ s, index, n, before, depth, massRef, splitRef }: {
     </group>
     {done && <>
       <Label position={[-0.6, DECK + kept1 + 0.35, 0]} priority={3}><p className="whitespace-nowrap font-semibold">Came out</p><p className="whitespace-nowrap tabular-nums text-ink-2">{kg(s.outputKg)}</p></Label>
-      <Label position={[0.65, DECK + lost1 + 0.9, 0]} priority={3}><p className="whitespace-nowrap font-semibold">Lost {pct(s.lossPct)}</p><p className="whitespace-nowrap tabular-nums text-ink-2">{kg(s.lossKg)}</p><p className="whitespace-nowrap text-ink-2">{s.plannedLoss ? "Planned loss" : "Not planned"}</p></Label>
-      <Label position={[1.95, 1.2, 0]} priority={2}><p className="whitespace-nowrap text-center font-semibold tabular-nums">{dec1(s.quality)}</p><p className="whitespace-nowrap text-ink-2">quality</p></Label>
-      <Label position={[0, DECK + HS + 0.3, -BW / 2]} priority={1}><p className="whitespace-nowrap text-ink-2">Went in: {kg(s.inputKg)}</p></Label>
+      <Label position={[0.65, DECK + lost1 + 0.9, 0]} priority={3}><p className="whitespace-nowrap font-semibold">Lost {pct(s.lossPct)}</p><p className="whitespace-nowrap tabular-nums text-ink-2">{kg(s.lossKg)}</p>{!s.plannedLoss && <p className="whitespace-nowrap text-ink-2">Not planned</p>}</Label>
     </>}
   </group>;
 }

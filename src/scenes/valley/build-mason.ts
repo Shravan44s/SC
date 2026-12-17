@@ -5,7 +5,7 @@ type V = readonly [number, number, number];
 const blend = (a: string, b: string, k: number) => new Color(a).lerp(new Color(b), k);
 
 /** Surface patterns drawn by the shader, so every building is one draw call. Numbers match the GLSL below. */
-const PLAIN = 0, CORRUGATED = 1, BRICK = 2, CONCRETE = 3, SEAM = 4, PANES = 5, LEAF = 6, CARTON = 7, WOOD = 8, HAZARD = 9, SLATS = 10, MESH = 11;
+const PLAIN = 0, CORRUGATED = 1, BRICK = 2, CONCRETE = 3, SEAM = 4, PANES = 5, LEAF = 6, CARTON = 7, WOOD = 8, HAZARD = 9, SLATS = 10, MESH = 11, BOARD = 12;
 
 interface Surface { color: Color; kind: number; rough: number; metal: number; glow: number }
 /** Every finish used by the buildings, from the valley palette. */
@@ -21,6 +21,8 @@ function surfaces(p: Palette) {
     accent: s(p.accent, PLAIN, 0.45), truck: s(p.truck, PLAIN, 0.35, 0.05), truckBox: s(p.truck, SEAM, 0.5, 0.05), rackBlue: s(blend(p.accent, p.trim, 0.35), PLAIN, 0.5, 0.2), rackBeam: s("#d9772b", PLAIN, 0.5, 0.15), yellow: s("#e5b022", PLAIN, 0.5, 0.05), hazard: s("#e5b022", HAZARD, 0.6), red: s("#b8352c", PLAIN, 0.45), green: s("#3d8a57", PLAIN, 0.55),
     door: s(blend(p.wallAlt, p.trim, 0.25), SLATS, 0.5, 0.25), doorBlue: s(blend(p.accent, p.trim, 0.45), SLATS, 0.5, 0.15), panes: s(p.glass, PANES, 0.14, 0.15), paint: s(p.roadLine, PLAIN, 0.8), white: s(blend(p.wall, "#ffffff", 0.6), PLAIN, 0.6),
     timber: s(p.timber, WOOD, 0.92), pallet: s(blend(p.timber, p.wall, 0.22), WOOD, 0.95), carton: s(kraft, CARTON, 0.88), kraft: s(kraft, PLAIN, 0.9), blank: s("#ffffff", CARTON, 0.86), tint: s("#ffffff", PLAIN, 0.6),
+    board: s("#ffffff", BOARD, 0.9), liner: s(blend(p.glass, "#ffffff", 0.7), PLAIN, 0.3, 0.05),
+    leafGold: s(blend(p.cured, "#e8a94f", 0.5), LEAF, 0.85, 0, p.night ? 0.16 : 0), leafRust: s(blend(p.cured, "#b4552a", 0.4), LEAF, 0.9, 0, p.night ? 0.1 : 0),
     leaf: s(p.cured, LEAF, 0.95), leafDeep: s(p.curedDeep, LEAF, 0.95), stem: s(blend(p.cured, p.wall, 0.35), LEAF, 0.95), hedge: s(p.forest, LEAF, 0.95), skin: s("#a9714f", PLAIN, 0.8), vest: s("#ef7a1f", PLAIN, 0.75, 0, p.night ? 0.2 : 0),
     solar: s(blend(p.accent, "#0a1020", 0.74), PLAIN, 0.2, 0.3), windscreen: s(blend(p.glass, "#0c1218", 0.55), PLAIN, 0.12, 0.2), lamp: s(p.windowGlow, PLAIN, 0.4, 0, lamp), screen: s(p.accent, PLAIN, 0.3, 0, p.night ? 1.6 : 0.8), lampRed: s("#e5352b", PLAIN, 0.4, 0, p.night ? 2 : 0.7), skylight: s(p.night ? p.windowGlow : blend(p.glass, "#ffffff", 0.4), SLATS, 0.25, 0, p.night ? 0.45 : 0.04),
   };
@@ -116,6 +118,25 @@ export class Mason {
     for (let j = 0; j < rows; j++) for (let i = 0; i < seg; i++) { const a = start + j * (seg + 1) + i, b = a + seg + 1; this.quad(a, a + 1, b + 1, b); }
     return this;
   }
+  /** A torn, curled piece of leaf lying along X, seen from both sides. `curl` lifts the ends, `cup` the long edges. */
+  scrap(mat: Mat, len: number, width: number, pos: V, rot: V, curl: number, cup: number, seed: number): this {
+    const s = this.mats[mat], nu = 6, nv = 2, pts: Vector3[] = [];
+    this.place(pos, rot);
+    for (let i = 0; i <= nu; i++) for (let j = -1; j <= 1; j++) {
+      const u = i / nu - 0.5, ragged = 0.74 + 0.26 * Math.sin(seed * 7.1 + i * 2.3 + j * 1.9), half = (width / 2) * Math.sqrt(Math.max(0.06, 1 - 3.6 * u * u)) * ragged;
+      pts.push(new Vector3(u * len, curl * len * u * u * 4 + cup * width * j * j + Math.sin(seed + i * 1.7) * width * 0.06, j * half));
+    }
+    const at = (i: number, j: number) => pts[Math.max(0, Math.min(nu, i)) * 3 + Math.max(0, Math.min(nv, j))]!, side = new Vector3(), along = new Vector3();
+    for (const face of [1, -1]) {
+      const start = this.count;
+      for (let i = 0; i <= nu; i++) for (let j = 0; j <= nv; j++) {
+        const q = at(i, j), m = side.subVectors(at(i, j + 1), at(i, j - 1)).cross(along.subVectors(at(i + 1, j), at(i - 1, j))).normalize().multiplyScalar(face);
+        this.vert(s, q.x, q.y, q.z, m.x, m.y, m.z, q.x * 5 + seed, q.z * 5 + seed * 0.7);
+      }
+      for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) { const a = start + i * 3 + j; if (face > 0) this.quad(a, a + 1, a + 4, a + 3); else this.quad(a, a + 3, a + 4, a + 1); }
+    }
+    return this;
+  }
   /** Round pipe through the points, with rounded elbows. */
   pipe(mat: Mat, r: number, pts: V[], seg = 10): this {
     for (let i = 0; i < pts.length - 1; i++) {
@@ -194,6 +215,7 @@ else if(kind==${WOOD}){ float f=1.-smoothstep(.05,.25,max(fw.x,fw.y)); shade=mix
 else if(kind==${HAZARD}){ float s=fract((q.x+q.y)/.42), w=clamp((fw.x+fw.y)/.42,.01,1.); float b=smoothstep(.5-w,.5+w,s)*(1.-smoothstep(1.-w,1.,s)); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.025),b); }
 else if(kind==${SLATS}){ float P=.2, f=1.-smoothstep(.16,.5,fw.y/P), a=fract(q.y/P); bv=(a<.2?-.8:.12)*f; shade=1.-.28*(1.-smoothstep(.0,.16,a))*f; shade*=.94+.1*vn(q*1.3); }
 else if(kind==${MESH}){ vec2 c=abs(fract(q/.16)-.5); vec2 g=fw/.16; float a=max(smoothstep(.42-g.x,.42+g.x,c.x),smoothstep(.42-g.y,.42+g.y,c.y)); a=mix(a,.3,smoothstep(.3,.9,max(g.x,g.y))); diffuseColor.a*=a; if(a<.15) discard; }
+else if(kind==${BOARD}){ float f=1.-smoothstep(.004,.02,max(fw.x,fw.y)); shade=.93+.08*vn(q*6.)+(.05*vn(q*vec2(9.,170.))-.025+.06*vn(q*90.)-.03)*f; }
 else shade=.955+.07*vn(q*1.7);
 if(kind>0&&kind<4||kind==${SLATS}) shade*=mix(.78+.14*vn(q*1.4),1.,smoothstep(0.,.8,vLoc.y));
 diffuseColor.rgb*=shade;

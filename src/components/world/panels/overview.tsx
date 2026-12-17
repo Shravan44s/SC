@@ -20,7 +20,7 @@ function Summary() {
 export function GlancePanel({ overview, go }: PanelProps) {
   const kpis = overview!.kpis, off = kpis.filter((k) => k.status === "bad").length;
   return <div className="grid gap-4">
-    <Lead sub="Pick a figure to go to where it happens.">{off ? `${off} of ${kpis.length} measures need action` : "Every measure is on track"}</Lead>
+    <Lead>{off ? `${off} of ${kpis.length} measures need action` : "Every measure is on track"}</Lead>
     <ul className="grid grid-cols-2 gap-2">{kpis.map((k) => <li key={k.id}><button type="button" onClick={() => go(to(k.href))} aria-label={`${k.label}: ${k.display}. ${k.statusLabel}. ${k.detail}`} title={k.detail} className="h-full w-full rounded-xl border border-line bg-surface p-3 text-left transition-colors hover:border-accent">
       <span className="flex items-start justify-between gap-2 text-xs text-ink-2">{k.label}<Dot status={k.status} className="mt-1" /></span><span className="mt-1 block text-xl font-semibold tabular-nums tracking-tight">{k.display}</span><span className="block truncate text-xs text-ink-2">{k.statusLabel}</span></button></li>)}</ul>
     <Button variant="primary" onClick={() => go({ at: "valley" })}>See how Brazil runs<ArrowRight className="size-4" aria-hidden /></Button>

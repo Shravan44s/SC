@@ -1,7 +1,7 @@
 "use client";
 import { useFrame, type ThreeEvent } from "@react-three/fiber";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { CanvasTexture, CylinderGeometry, DoubleSide, MathUtils, RepeatWrapping, SRGBColorSpace, type Group } from "three";
+import { CanvasTexture, CylinderGeometry, DoubleSide, MathUtils, Mesh, RepeatWrapping, SRGBColorSpace, type Group } from "three";
 import { useTokens } from "@/lib/tokens";
 import { Label } from "@/scenes/shared/label";
 import { setCursor } from "@/scenes/shared/kit";
@@ -31,15 +31,15 @@ function useTobacco() {
   return tex;
 }
 
-function Part({ title, sub, at }: { title: string; sub: string; at: [number, number, number] }) {
-  return <Label position={at} priority={2}><p className="font-semibold">{title}</p><p className="text-ink-2">{sub}</p></Label>;
+function Part({ title, at }: { title: string; at: [number, number, number] }) {
+  return <Label position={at} priority={2}><p className="font-semibold">{title}</p></Label>;
 }
 
 /**
  * The cigarette drawn from the pack. Closed it turns slowly on the podium; open, the paper and tipping split
  * lengthwise, the rod and filter slide apart and each part is labelled. Click to close or open again.
  */
-export function Cigarette({ open, interactive, onToggle, blend }: { open: boolean; interactive: boolean; onToggle: () => void; /** From the data: the blend in the rod. */ blend: string }) {
+export function Cigarette({ open, interactive, onToggle }: { open: boolean; interactive: boolean; onToggle: () => void; /** From the data: the blend in the rod. */ blend: string }) {
   const t = useTokens(), still = useReducedMotion(), tobacco = useTobacco();
   const geo = useMemo(() => ({ paperTop: half(R, ROD, true), paperBottom: half(R, ROD, false), tipTop: half(R + 0.007, TIP, true), tipBottom: half(R + 0.007, TIP, false) }), []);
   useEffect(() => () => Object.values(geo).forEach((g) => g.dispose()), [geo]);
@@ -70,6 +70,8 @@ export function Cigarette({ open, interactive, onToggle, blend }: { open: boolea
   });
   const paper = t.dark ? "#e9e6df" : "#fbfaf6";
   const hit = interactive ? {
+    // Given in both cases: a mesh whose raycast prop goes away makes every click in the scene throw.
+    raycast: Mesh.prototype.raycast,
     onClick: (e: ThreeEvent<MouseEvent>) => { e.stopPropagation(); onToggle(); },
     onPointerOver: (e: ThreeEvent<PointerEvent>) => { e.stopPropagation(); setOver(true); setCursor(true); },
     onPointerOut: () => { setOver(false); setCursor(false); },
@@ -79,22 +81,22 @@ export function Cigarette({ open, interactive, onToggle, blend }: { open: boolea
     <mesh {...hit}><boxGeometry args={[TOTAL + 0.4, 1.1, 0.9]} /><meshBasicMaterial transparent opacity={0} depthWrite={false} colorWrite={false} /></mesh>
     <group ref={paperTop}>
       <mesh geometry={geo.paperTop} position={[ROD_X, 0, 0]} castShadow raycast={() => null}><meshStandardMaterial color={paper} roughness={0.55} side={DoubleSide} /></mesh>
-      {labels && <Part title="Cigarette paper" sub="Wraps the tobacco rod" at={[ROD_X - 0.15, 0.2, 0]} />}
+      {labels && <Part title="Cigarette paper" at={[ROD_X - 0.15, 0.4, 0]} />}
     </group>
     <group ref={paperBottom}><mesh geometry={geo.paperBottom} position={[ROD_X, 0, 0]} castShadow raycast={() => null}><meshStandardMaterial color={paper} roughness={0.55} side={DoubleSide} /></mesh></group>
     <group ref={tipTop}>
       <mesh geometry={geo.tipTop} position={[TIP_X, 0, 0]} castShadow raycast={() => null}><meshStandardMaterial color="#c08a4e" roughness={0.7} side={DoubleSide} /></mesh>
-      {labels && <Part title="Tipping paper" sub="Joins filter to rod" at={[TIP_X + 0.1, 0.2, 0]} />}
+      {labels && <Part title="Tipping paper" at={[TIP_X + 0.1, 0.4, 0]} />}
     </group>
     <group ref={tipBottom}><mesh geometry={geo.tipBottom} position={[TIP_X, 0, 0]} castShadow raycast={() => null}><meshStandardMaterial color="#c08a4e" roughness={0.7} side={DoubleSide} /></mesh></group>
     <group ref={rod}>
       <mesh position={[ROD_X, 0, 0]} rotation-z={-Math.PI / 2} castShadow raycast={() => null}><cylinderGeometry args={[CORE, CORE, ROD, 28]} /><meshStandardMaterial map={tobacco} roughness={0.95} /></mesh>
       <mesh position={[-TOTAL / 2 + 0.001, 0, 0]} rotation-y={-Math.PI / 2} raycast={() => null}><circleGeometry args={[CORE, 28]} /><meshStandardMaterial map={tobacco} roughness={1} /></mesh>
-      {labels && <Part title="Tobacco rod" sub={blend} at={[ROD_X - 0.2, -0.24, 0]} />}
+      {labels && <Part title="Tobacco rod" at={[ROD_X - ROD / 2 - 0.34, 0, 0]} />}
     </group>
     <group ref={filter}>
       <mesh position={[FILTER_X, 0, 0]} rotation-z={-Math.PI / 2} castShadow raycast={() => null}><cylinderGeometry args={[CORE, CORE, FILTER, 28]} /><meshStandardMaterial color="#efe7d6" roughness={0.85} /></mesh>
-      {labels && <Part title="Filter" sub="Acetate plug" at={[FILTER_X + 0.1, -0.24, 0]} />}
+      {labels && <Part title="Filter" at={[FILTER_X + 0.1, -0.36, 0]} />}
     </group>
   </group></group>;
 }

@@ -89,10 +89,9 @@ export function Markets({ active, item, onItem, data }: StopProps) {
   </>;
 }
 function RegionLabel({ site, x, on, pick }: { site: NetworkSite; x: number; on: boolean; pick: () => void }) {
-  const t = useTokens(), share = site.stats.find((s) => s.label === "Share of demand");
+  const t = useTokens();
   return <Label position={[x, 5.2, 1]} interactive priority={on ? 4 : site.status === "bad" ? 3 : 2}>
     <button type="button" tabIndex={-1} onClick={pick} className="block text-left">
       <span className="flex items-center gap-1.5 whitespace-nowrap font-semibold"><span className="size-2 rounded-full" style={{ background: site.status === "bad" ? t["bad-mark"] : site.status === "warn" ? t["warn-mark"] : site.status === "good" ? t["good-mark"] : t["line-strong"] }} aria-hidden />{site.name}</span>
-      {share && <span className="block whitespace-nowrap text-ink-2">{share.value} of demand</span>}
     </button></Label>;
 }

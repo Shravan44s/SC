@@ -12,10 +12,10 @@ import { useFarms, validPath, WET_AT_BUYING } from "./data";
 import { FarmsScene } from "./scene";
 
 const LEVELS: Level[] = [
-  { crumb: "Farms", hint: "Pick a cluster to see its farmers", shot: { pos: [0, 5.4, 10.5], target: [0, 0.7, 0] } },
-  { crumb: "Cluster", hint: "Pick a farmer. Taller bars sold more leaf", shot: { pos: [0, 5.8, 7.8], target: [0, 0.2, -0.4] } },
-  { crumb: "Farmer", hint: "Pick a bale card to open it", shot: { pos: [0.3, 3.4, 7.4], target: [0, 0.8, 0.3] } },
-  { crumb: "Bale", hint: "The leaf in this bale, and where it went", shot: { pos: [0.6, 3.8, 7.6], target: [0.4, 0.5, -0.3] } },
+  { crumb: "Farms", hint: "Pick a cluster to see its farmers", shot: { pos: [0, 5.4, 10.5], target: [0, 0.7, 0], box: [[-5, 0, -4], [5, 2.6, 2.2]] } },
+  { crumb: "Cluster", hint: "Pick a farmer. Taller bars sold more leaf", shot: { pos: [0, 5.8, 7.8], target: [0, 0.2, -0.4], box: [[-2.6, 0, -3.9], [2.6, 1.6, 2.2]] } },
+  { crumb: "Farmer", hint: "Pick a bale card to open it", shot: { pos: [0.3, 3.4, 7.4], target: [0, 0.8, 0.3], box: [[-2.6, 0, -0.5], [3, 2.2, 1.2]] } },
+  { crumb: "Bale", hint: "The leaf in this bale, and where it went", shot: { pos: [0.3, 5.4, 7.8], target: [0.1, 0.5, -0.3], box: [[-4, 0, -3], [3.9, 1.7, 2.2]] } },
 ];
 
 /** What each colour means, under the cards. Colour is never the only cue: labels say it too. */
@@ -79,7 +79,7 @@ export default function FarmsExplorer({ path, go, role, data, pad }: ExploreProp
   }
 
   const levels = allowed ? LEVELS : [{ ...LEVELS[0]!, hint: "Each bar is leaf bought, coloured by moisture at buying" }];
-  return <ExplorerShell eyebrow={depth ? `${info.label} · ${LEVELS[depth]!.crumb}` : "Brazil valley"} levels={levels} depth={depth} onDepth={(d) => go(at.slice(0, d))}
+  return <ExplorerShell outdoor eyebrow={depth ? `${info.label} · ${LEVELS[depth]!.crumb}` : "Brazil valley"} levels={levels} depth={depth} onDepth={(d) => go(at.slice(0, d))}
     title={title} subtitle={subtitle} status={status} cards={cards} aside={aside} pad={pad} modes={allowed ? modes : undefined}>
     <FarmsScene farms={farms} sites={data.sites} path={at} go={go} />
   </ExplorerShell>;

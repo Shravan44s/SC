@@ -81,6 +81,8 @@ function write(m: InstancedMesh, i: number, it: Item) {
   dummy.position.set(...it.pos); dummy.rotation.set(...(it.rot ?? [0, 0, 0])); dummy.scale.set(...(it.scale ?? [1, 1, 1])); dummy.updateMatrix();
   m.setMatrixAt(i, dummy.matrix);
 }
+/** `raycast` is always given, never left out: when a prop goes away the renderer clears it, and a mesh with no raycast makes every click in the scene throw. */
+const NO_RAYCAST = () => null;
 /** Many copies of one shape in one draw call. Pointer handlers receive the item index. */
 export function Copies({ items, geometry, children, onOver, onOut, onPick, castShadow = true }: { items: Item[]; geometry: BufferGeometry; children: ReactNode; onOver?: (i: number) => void; onOut?: () => void; onPick?: (i: number) => void; castShadow?: boolean }) {
   const ref = useRef<InstancedMesh>(null);
@@ -96,7 +98,7 @@ export function Copies({ items, geometry, children, onOver, onOut, onPick, castS
   }, [items, invalidate]);
   if (!items.length) return null;
   const on = (f?: (i: number) => void) => f && ((e: ThreeEvent<PointerEvent> | ThreeEvent<MouseEvent>) => { e.stopPropagation(); if (e.instanceId !== undefined) f(e.instanceId); });
-  return <instancedMesh key={items.length} ref={ref} args={[geometry, undefined, items.length]} castShadow={castShadow} receiveShadow onPointerMove={on(onOver)} onPointerOut={onOut} onClick={on(onPick)} {...(onOver || onPick ? {} : { raycast: () => null })}>{children}</instancedMesh>;
+  return <instancedMesh key={items.length} ref={ref} args={[geometry, undefined, items.length]} castShadow={castShadow} receiveShadow onPointerMove={on(onOver)} onPointerOut={onOut} onClick={on(onPick)} raycast={onOver || onPick ? InstancedMesh.prototype.raycast : NO_RAYCAST}>{children}</instancedMesh>;
 }
 /** Copies that move. `place` writes item `i` for a running time in seconds; it stays at time 0 with reduced motion. */
 export function MovingCopies({ count, geometry, place, children, active = true }: { count: number; geometry: BufferGeometry; place: (i: number, time: number) => Item; children: ReactNode; active?: boolean }) {
@@ -120,7 +122,7 @@ export function FloorText({ text, position, height = 0.8, tone = "ink-3", align 
   const { texture, ratio } = useMemo(() => {
     const c = document.createElement("canvas");
     const g = c.getContext("2d")!;
-    const font = "600 96px 'Hanken Grotesk Variable', system-ui, sans-serif";
+    const font = "600 96px 'Montserrat Variable', system-ui, sans-serif";
     g.font = font;
     c.width = Math.ceil(g.measureText(text).width) + 16; c.height = 128;
     g.font = font; g.fillStyle = t[tone]; g.textBaseline = "middle"; g.fillText(text, 8, 66);

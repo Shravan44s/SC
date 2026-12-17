@@ -40,7 +40,7 @@ function usePrint(w: number, h: number, paint: (g: CanvasRenderingContext2D) => 
   useEffect(() => () => texture.dispose(), [texture]);
   return texture;
 }
-const FONT = "'Hanken Grotesk Variable', system-ui, sans-serif";
+const FONT = "'Montserrat Variable', system-ui, sans-serif";
 
 /** Damps 0 → 1 while `on`, and back. Everything that appears grows in through this, so nothing pops. */
 export function useGrow(on: boolean, rate = 0.03) {

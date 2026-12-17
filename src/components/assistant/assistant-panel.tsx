@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Button, Sheet, Sources } from "@/components/ui";
 import type { Role } from "@/lib/access";
 import { call, useApi } from "@/lib/api";
+import { stopOn } from "@/lib/features";
 import type { AssistantAnswer, SessionView } from "@/lib/contracts";
 
 const SUGGESTED: Record<Role, string[]> = {
@@ -13,6 +14,12 @@ const SUGGESTED: Record<Role, string[]> = {
   leaf: ["Which leaf should be used first?", "What should we sell?", "Which farmers does LOT-17 come from?", "Which stage loses the most leaf?"],
   factory: ["Why is Line 2 waste high?", "When does foil run out?", "What caused the plan gap?", "How is the lot effect on waste calculated?"],
 };
+/** Asked instead while the factory is off. */
+const NO_FACTORY: Partial<Record<Role, string[]>> = {
+  executive: ["What needs attention today?", "Which farmers does Blend X come from?", "Which leaf should be used first?", "Which stage loses the most leaf?"],
+  planner: ["How much leaf does Blend X need next quarter?", "Which leaf should be used first?", "What should we sell?", "What needs attention today?"],
+};
+const suggestedFor = (role: Role) => (stopOn("factory") ? undefined : NO_FACTORY[role]) ?? SUGGESTED[role];
 const MAX_QUESTION = 300;
 interface Turn { id: number; question: string; result: AssistantAnswer | null; error: string | null }
 
@@ -51,7 +58,7 @@ export function AssistantPanel({ open, onOpenChange }: { open: boolean; onOpenCh
     finally { setBusy(false); }
   };
   const submit = (e: FormEvent) => { e.preventDefault(); void ask(text); };
-  const suggested = session.data ? SUGGESTED[session.data.role] : [];
+  const suggested = session.data ? suggestedFor(session.data.role) : [];
 
   return <Sheet open={open} onOpenChange={onOpenChange} title="Ask about the plan" description="Answers use the data your role can see." wide>
     <div className="flex min-h-full flex-col gap-5">

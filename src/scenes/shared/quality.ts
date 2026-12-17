@@ -11,7 +11,7 @@ export const TIERS: Record<Tier, Quality> = {
   low: { tier: "low", maxDpr: 0.9, detail: 0.3 },
 };
 const ORDER: Tier[] = ["low", "medium", "high"];
-interface State { quality: Quality; /** True once the lowest tier still runs too slowly. */ tooSlow: boolean; start: () => void; down: () => void; up: () => void; reset: () => void }
+interface State { quality: Quality; start: () => void; down: () => void; up: () => void }
 
 function firstTier(): Tier {
   if (typeof window === "undefined") return "medium";
@@ -21,11 +21,10 @@ function firstTier(): Tier {
   return "high";
 }
 export const useQuality = create<State>((set, get) => ({
-  quality: TIERS.medium, tooSlow: false,
+  quality: TIERS.medium,
   start: () => set({ quality: TIERS[firstTier()] }),
-  down: () => { const i = ORDER.indexOf(get().quality.tier); if (i === 0) set({ tooSlow: true }); else set({ quality: TIERS[ORDER[i - 1]!] }); },
+  down: () => { const i = ORDER.indexOf(get().quality.tier); if (i > 0) set({ quality: TIERS[ORDER[i - 1]!] }); },
   up: () => { const i = ORDER.indexOf(get().quality.tier); if (i < ORDER.length - 1) set({ quality: TIERS[ORDER[i + 1]!] }); },
-  reset: () => set({ tooSlow: false, quality: TIERS.medium }),
 }));
 /** At most one 4K frame of pixels, whatever the display reports. */
 export function resolveDpr(maxDpr: number): number {

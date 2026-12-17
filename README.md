@@ -4,6 +4,8 @@ A proof of concept that joins leaf, blend and factory data in one view you drill
 
 **All data is generated and illustrative. It is not BAT data, and nothing connects to a live system.**
 
+**Factory is switched off for now.** Its code stays in place. To bring it back, put `NEXT_PUBLIC_DISABLED_STOPS=` (empty) in `.env.local` and restart. While it is off, product lanes on the globe start at the warehouse. Parts of the demo script that visit the factory, and the figures below for what reaches product, need it on.
+
 ## Run it
 
 Needs Node 20.9 or later. No database install is needed.

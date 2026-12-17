@@ -7,7 +7,7 @@ import { dayYear, int, kg, mt, pct } from "@/lib/format";
 import { pathOf, withPath } from "@/lib/places";
 import { useFarms, validPath, WET_AT_BUYING, type Farms } from "@/scenes/explore/farms/data";
 import type { PanelProps } from "../panel";
-import { Body, Dot, Lead, mark, Section, TraceButton } from "./bits";
+import { Body, Dot, Lead, More, mark, Section, TraceButton } from "./bits";
 
 interface Row { id: string; label: string; kg: number; status: Status; note?: string }
 /** Leaf by farmer or bale card, tallest first. One series, so no legend box: the section title names it, the key names the colours. */
@@ -25,7 +25,7 @@ function KgBars({ rows, selected, onPick }: { rows: Row[]; selected?: string; on
   </div>;
 }
 const KEY: [Status, string][] = [["good", "Dry, on grade"], ["warn", `Wet, above ${WET_AT_BUYING}%`], ["bad", "In an off-grade lot"]];
-const Key = () => <ul className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-ink-2">{KEY.map(([s, l]) => <li key={l} className="flex items-center gap-1.5"><Dot status={s} />{l}</li>)}</ul>;
+const Key = () => <div className="mt-1"><More label="Colour key"><ul className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-ink-2">{KEY.map(([s, l]) => <li key={l} className="flex items-center gap-1.5"><Dot status={s} />{l}</li>)}</ul></More></div>;
 const note = (s: Status) => (s === "bad" ? "off-grade lot" : s === "warn" ? "wet leaf" : undefined);
 
 /** Where you are in the farm records, as steps back up. */
@@ -65,7 +65,7 @@ export function OriginPanel({ role, where, go }: PanelProps) {
     if (f && c) return <>
       <Trail farms={farms} at={at} set={set} />
       <Lead sub={`${f.node.detail} · ${int(f.bales.length)} bale cards${f.moisture !== null ? ` · ${pct(f.moisture)} moisture` : ""}`}>{f.node.label} sold {mt(f.node.kg)}</Lead>
-      <Section title="Leaf by bale card. Pick one to open it.">
+      <Section title="Leaf by bale card">
         <KgBars rows={f.bales.map((x) => ({ id: x.node.id, label: x.node.label, kg: x.node.kg, status: x.status, note: [x.facts.bought && `bought ${dayYear(x.facts.bought)}`, note(x.status)].filter(Boolean).join(", ") }))} onPick={(id) => set([c.node.id, f.node.id, id])} /><Key />
       </Section>
       <div><TraceButton onClick={() => follow(f.node.id)}>Follow this leaf</TraceButton></div>
@@ -73,7 +73,7 @@ export function OriginPanel({ role, where, go }: PanelProps) {
     if (c) return <>
       <Trail farms={farms} at={at} set={set} />
       <Lead sub={c.node.detail}>{c.node.label} sold {mt(c.node.kg)}</Lead>
-      <Section title="Leaf by farmer. Pick one to see their bales.">
+      <Section title="Leaf by farmer">
         <KgBars rows={c.farmers.map((x) => ({ id: x.node.id, label: x.node.label, kg: x.node.kg, status: x.status, note: note(x.status) }))} onPick={(id) => set([c.node.id, id])} /><Key />
       </Section>
       <div><TraceButton onClick={() => follow(c.node.id)}>Follow this leaf</TraceButton></div>
@@ -81,8 +81,8 @@ export function OriginPanel({ role, where, go }: PanelProps) {
     const most = Math.max(...farms.clusters.flatMap((x) => x.farmers.map((y) => y.node.kg)));
     return <>
       <div className="flex items-center gap-4"><svg viewBox="0 0 36 36" className="size-20 shrink-0 -rotate-90" aria-hidden><circle cx="18" cy="18" r="15" fill="none" stroke="var(--line)" strokeWidth="4" /><circle cx="18" cy="18" r="15" fill="none" stroke="var(--leaf)" strokeWidth="4" strokeLinecap="round" pathLength={100} strokeDasharray={`${d.coverage.pct} 100`} /></svg>
-        <Lead sub={`${mt(d.coverage.totalKg - d.coverage.tracedKg)} was bought before farm records began.`}>{pct(d.coverage.pct)} of the leaf used can be traced to a farm</Lead></div>
-      <Section title="One dot is one farmer. Pick one to see their bales."><ul className="grid gap-2">{farms.clusters.map((x) => <li key={x.node.id} className="rounded-xl border border-line bg-surface p-3">
+        <Lead>{pct(d.coverage.pct)} of the leaf used can be traced to a farm</Lead></div>
+      <Section title="Farmers by cluster"><ul className="grid gap-2">{farms.clusters.map((x) => <li key={x.node.id} className="rounded-xl border border-line bg-surface p-3">
         <button type="button" onClick={() => set([x.node.id])} className="flex w-full items-baseline justify-between gap-3 text-left"><span className="font-medium">{x.node.label}</span><span className="text-sm text-ink-2">{mt(x.node.kg)}</span></button>
         <div className="mt-2 flex flex-wrap items-center">{x.farmers.map((y) => <button key={y.node.id} type="button" title={`${y.node.label}, ${mt(y.node.kg)}`} aria-label={`${y.node.label}, ${mt(y.node.kg)}`} onClick={() => set([x.node.id, y.node.id])} className="group grid size-6 place-items-center rounded-full"><span className="rounded-full bg-leaf transition-transform group-hover:scale-125 group-hover:bg-accent" style={{ width: 6 + 13 * Math.sqrt(y.node.kg / most), height: 6 + 13 * Math.sqrt(y.node.kg / most) }} /></button>)}</div></li>)}</ul></Section>
       <div className="flex flex-wrap gap-2">{[...farms.byId.values()].filter((n) => n.kind === "blend").map((n) => <TraceButton key={n.id} onClick={() => follow(n.id)}>{n.label}</TraceButton>)}</div>

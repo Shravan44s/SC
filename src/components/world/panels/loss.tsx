@@ -19,7 +19,7 @@ function StageSplit({ s }: { s: JourneyStage }) {
     <dl className="mt-2 grid grid-cols-3 gap-2 text-sm">
       {[["Went in", kg(s.inputKg)], ["Came out", kg(s.outputKg)], ["Lost", `${kg(s.lossKg)}, ${pct(s.lossPct)}`]].map(([l, v]) => <div key={l}><dt className="text-xs text-ink-2">{l}</dt><dd className="font-medium tabular-nums">{v}</dd></div>)}
     </dl>
-    <p className="mt-2 text-xs text-ink-2">{s.note}. {s.plannedLoss ? "This loss is planned." : "This loss is not planned."} Quality {dec1(s.quality)} out of 100.</p>
+    <p className="mt-2 text-xs text-ink-2">{s.plannedLoss ? "Planned loss" : "Unplanned loss"}. Quality {dec1(s.quality)}.</p>
   </Section>;
 }
 /** Lab moisture over time for the lot shown. */
@@ -32,6 +32,7 @@ function MoistureTrend({ points }: { points: JourneyView["moisture"] }) {
   </Section>;
 }
 
+const columns = (n: number) => ({ gridTemplateColumns: `repeat(${n}, minmax(0, 1fr))` });
 /** What is left of 100 kg after each stage. The lighter cap is what that stage lost. Lot and stage follow the 3D drill path. */
 export function LossPanel({ where, go }: PanelProps) {
   const path = pathOf(where), want = path[0] ?? "";
@@ -40,22 +41,21 @@ export function LossPanel({ where, go }: PanelProps) {
   const query = useApi<JourneyView>(lot ? `/api/journey?lot=${lot}` : "/api/journey");
   const setPath = (p: string[]) => go(withPath(where, p));
   return <Body query={query}>{(d) => {
-    const worst = [...d.stages].sort((a, b) => b.lossPct - a.lossPct)[0], last = d.stages.at(-1), avoid = d.stages.filter((s) => !s.plannedLoss).sort((a, b) => b.lossPct - a.lossPct)[0];
+    const worst = [...d.stages].sort((a, b) => b.lossPct - a.lossPct)[0], last = d.stages.at(-1);
     const stage = lot && d.lot === lot ? d.stages.find((s) => idOf(s) === path[1]) : undefined;
     return <>
-      {last && worst && <Lead sub={avoid && `Largest loss that is not planned: ${avoid.name.toLowerCase()}, ${pct(avoid.lossPct)}. ${avoid.note}.`}>{int(last.remainingPer100)} kg of every 100 kg bought ends up in product. {worst.name} takes the most.</Lead>}
+      {last && worst && <Lead>{int(last.remainingPer100)} kg of every 100 kg bought {last.name === "Manufacturing" ? "ends up in product" : "is left after storage"}. {worst.name} takes the most.</Lead>}
       <Select label="Lot" value={lot} onChange={(v) => setPath(v ? [v] : [])} options={[{ value: "", label: "All lots" }, ...(all.data ?? d).lots.map((l) => ({ value: l.id, label: l.label }))]} className="[&>select]:w-full" />
-      <ol className="grid grid-cols-5 gap-2">{d.stages.map((s) => { const before = s.remainingPer100 / (1 - s.lossPct / 100), on = stage?.seq === s.seq; return <li key={s.seq} className="text-center">
+      <ol className="grid gap-2" style={columns(d.stages.length)}>{d.stages.map((s) => { const before = s.remainingPer100 / (1 - s.lossPct / 100), on = stage?.seq === s.seq; return <li key={s.seq} className="text-center">
         {/* With a lot chosen, a stage opens in 3D too. */}
         <button type="button" disabled={!lot} onClick={() => setPath(on ? [lot] : [lot, idOf(s)])} aria-pressed={lot ? on : undefined} className={cn("w-full rounded-lg p-0.5 enabled:hover:bg-surface-2", on && "ring-2 ring-accent")}>
           <p className="text-lg font-semibold tabular-nums">{int(s.remainingPer100)}</p><div aria-hidden className="relative mx-auto mt-1 h-40 w-full max-w-14 overflow-hidden rounded-lg bg-surface-2"><div className="absolute inset-x-0 bottom-0" style={{ height: `${before}%`, background: "repeating-linear-gradient(135deg, var(--bad-mark) 0 2px, transparent 2px 5px)", opacity: s.plannedLoss ? 0.45 : 1 }} /><div className="absolute inset-x-0 bottom-0 bg-leaf" style={{ height: `${s.remainingPer100}%` }} /></div>
           <p className="mt-2 truncate text-xs font-medium" title={s.name}>{{ Manufacturing: "Making" }[s.name as string] ?? s.name}</p><p className="text-xs tabular-nums text-ink-2">−{pct(s.lossPct)}</p>
         </button></li>; })}</ol>
-      <p className="text-xs text-ink-2">Kilograms left of every 100 kg bought. Hatching is what the stage lost, paler where the loss is planned.{lot && " Pick a stage to split it."}</p>
       {stage && <StageSplit s={stage} />}
       {lot && d.lot === lot && <MoistureTrend points={d.moisture} />}
-      <Section title="Leaf quality score, out of 100"><div aria-hidden><svg viewBox="0 0 100 24" preserveAspectRatio="none" className="h-14 w-full overflow-visible"><polyline vectorEffect="non-scaling-stroke" fill="none" stroke="var(--accent)" strokeWidth="2" strokeLinejoin="round" points={d.stages.map((s, i) => `${10 + i * 20},${24 - ((s.quality - 60) / 40) * 24}`).join(" ")} /></svg></div>
-        <ol className="grid grid-cols-5 gap-2 text-center text-sm font-medium tabular-nums">{d.stages.map((s) => <li key={s.seq}><span className="sr-only">{s.name}: </span>{dec1(s.quality)}</li>)}</ol></Section>
+      <Section title="Leaf quality score, out of 100"><div aria-hidden><svg viewBox="0 0 100 24" preserveAspectRatio="none" className="h-14 w-full overflow-visible"><polyline vectorEffect="non-scaling-stroke" fill="none" stroke="var(--accent)" strokeWidth="2" strokeLinejoin="round" points={d.stages.map((s, i) => `${((i + 0.5) / d.stages.length) * 100},${24 - ((s.quality - 60) / 40) * 24}`).join(" ")} /></svg></div>
+        <ol className="grid gap-2 text-center text-sm font-medium tabular-nums" style={columns(d.stages.length)}>{d.stages.map((s) => <li key={s.seq}><span className="sr-only">{s.name}: </span>{dec1(s.quality)}</li>)}</ol></Section>
     </>;
   }}</Body>;
 }

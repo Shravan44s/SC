@@ -1,6 +1,7 @@
 import "server-only";
 import { rows, sql } from "@/db/client";
 import { can, type Role } from "@/lib/access";
+import { stopOn } from "@/lib/features";
 import { AS_OF } from "@/lib/dates";
 import { day, dec1, int, mt, pct, signed, usd } from "@/lib/format";
 import type { Alert, Kpi, OverviewView } from "@/lib/contracts";
@@ -49,5 +50,5 @@ export async function getOverview(role: Role): Promise<OverviewView> {
     ...breaches.map((g): Alert => ({ id: `safety-${g.gradeId}`, severity: g.status === "bad" ? "bad" : "warn", title: `${g.gradeName}: ${lower(g.statusLabel)}`, detail: `${mt(g.availableKg)} in SAP, ${mt(g.amaxLevelKg)} in AMAX. Targets: Kinaxis ${mt(g.kinaxisTargetKg)}, AMAX ${mt(g.amaxTargetKg)}.`, action: g.gapKg < -1 ? `Find ${mt(-g.gapKg)} more for next quarter.` : "Check the targets and refill.", href: "/?at=warehouse&view=cover", permission: "demand", module: "Safety stock" })),
     ...ageing.lots.filter((l) => l.action === "sell").map((l): Alert => ({ id: `sell-${l.id}`, severity: "warn", title: `${l.id}: ${mt(l.currentKg)} surplus to sell`, detail: l.reason, action: l.market ? `Offer to ${l.market.name}, about ${usd(l.market.valueUsd)}.` : "Find a buyer.", href: `/?at=warehouse&view=ageing&item=${l.id}`, permission: "ageing", module: "Ageing" })),
   ];
-  return { asOf: AS_OF, kpis: kpis.filter((k) => can(role, k.permission)), alerts: alerts.filter((a) => can(role, a.permission)).sort((a, b) => Number(a.severity === "warn") - Number(b.severity === "warn")), network };
+  return { asOf: AS_OF, kpis: kpis.filter((k) => can(role, k.permission) && (k.id !== "wasteByStage" || stopOn("factory"))), alerts: alerts.filter((a) => can(role, a.permission)).sort((a, b) => Number(a.severity === "warn") - Number(b.severity === "warn")), network };
 }

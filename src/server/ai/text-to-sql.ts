@@ -22,7 +22,7 @@ export const VIEWS: Record<string, ViewInfo> = {
   ai_line_days: { permission: "factory", about: "Output and waste by day and line", columns: "day date, line, blend_id, million_sticks, leaf_kg, waste_kg, waste_limit_pct", source: { system: "MES", detail: "production" } },
   ai_stops: { permission: "factory", about: "Machine stops", columns: "day date, line, shift, machine, reason, category, minutes", source: { system: "MES", detail: "machine stops" } },
   ai_plan_actual: { permission: "execution", about: "Planned and actual output by day, line and SKU", columns: "day date, line, sku, planned_million_sticks, actual_million_sticks", source: { system: "Kinaxis and MES", detail: "plan and production" } },
-  ai_shipments: { permission: "execution", about: "Shipments and demand by month, market and SKU", columns: "month date, market, sku, shipped_million_sticks, demand_million_sticks", source: { system: "SAP", detail: "shipments" } },
+  ai_shipments: { permission: "shipments", about: "Shipments and demand by month, market and SKU", columns: "month date, market, sku, shipped_million_sticks, demand_million_sticks", source: { system: "SAP", detail: "shipments" } },
   ai_materials: { permission: "materials", about: "Packaging and tax stamp stock", columns: "material_id, material, type, unit, stock, stock_value_usd, lead_time_days, obsolete_on date, change_reason", source: { system: "SAP", detail: "material stock" } },
   ai_purchase_orders: { permission: "materials", about: "Open purchase orders", columns: "purchase_order, material, unit, qty, due_on date, supplier", source: { system: "SAP", detail: "purchase orders" } },
 };

@@ -16,7 +16,7 @@ function Cause({ line, role, go }: { line: string; role: PanelProps["role"]; go:
   const query = useApi<RcaView>(`/api/factory/rca?line=${line}&days=30`);
   // While another line loads, the previous answer would be wrong here.
   return <Body query={query.data && query.data.line.id !== line ? { ...query, data: undefined } : query}>{(r) => !r.overLimit ? <p className="text-sm">{r.line.name} is within its waste limit: {pct(r.wastePct, 2)} against {pct(r.limitPct, 2)}.</p> : <>
-    <Lead sub={`${kg(r.excessKg)} of leaf above the limit in 30 days.`}>{r.causes[0]!.label} explains {pct(r.causes[0]!.sharePct, 0)} of the extra waste on {r.line.name}</Lead>
+    <Lead>{r.causes[0]!.label} explains {pct(r.causes[0]!.sharePct, 0)} of the extra waste on {r.line.name}</Lead>
     <div><div aria-hidden className="flex h-11 gap-0.5 overflow-hidden rounded-xl">{r.causes.map((c) => <div key={c.id} style={{ flexGrow: c.sharePct, background: FILL[c.id] }} />)}</div>
       <ul className="mt-3 grid gap-3">{r.causes.map((c) => <li key={c.id} className="grid grid-cols-[auto_1fr_auto] gap-x-2.5 text-sm"><span aria-hidden className="mt-1 size-3 rounded" style={{ background: FILL[c.id] }} /><span className="font-medium">{c.label}</span><span className="tabular-nums">{pct(c.sharePct, 0)}<span className="text-ink-2">, {dec2(c.points)} pts</span></span><span className="col-start-2 col-end-4 text-ink-2">{c.evidence}</span></li>)}</ul></div>
     {r.lot && <div className="rounded-xl bg-surface-2 p-3 text-sm"><p>{r.lot.id} tested at <span className="font-semibold">{pct(r.lot.moisturePct)}</span> moisture. Its range is {int(r.lot.moistureRange[0])} to {int(r.lot.moistureRange[1])}%. It came from {int(r.lot.farmerCount)} farmers in {r.lot.clusterNames.join(" and ")}.</p>
@@ -39,12 +39,12 @@ function Daily({ f, line, chosen, onBatch }: { f: FactoryView; line: LineView; c
       <line x1={L} x2={W - R} y1={y(line.wasteLimitPct)} y2={y(line.wasteLimitPct)} stroke="var(--ink)" strokeWidth={1.25} strokeDasharray="4 3" />
       <text x={W - R} y={y(line.wasteLimitPct) - 4} textAnchor="end" fontSize={9} fill="var(--ink-2)">Limit {pct(line.wasteLimitPct, 1)}</text>
       <polyline points={rows.map((r, i) => `${x(i)},${y(r.wastePct)}`).join(" ")} fill="none" stroke="var(--series-1)" strokeWidth={1.75} strokeLinejoin="round" />
-      {rows.map((r, i) => { const b = batchOf(r), over = r.wastePct > r.limitPct, on = !!b && b.id === chosen; return <circle key={r.day} cx={x(i)} cy={y(r.wastePct)} r={on ? 4.5 : b?.anomaly ? 3.5 : 2.25}
-        fill={b?.anomaly || over ? "var(--bad-mark)" : "var(--series-1)"} stroke={on ? "var(--ink)" : "var(--surface)"} strokeWidth={on ? 1.5 : 0.75} className={b ? "cursor-pointer" : undefined} onClick={b ? () => onBatch(b.id) : undefined}>
-        <title>{`${day(r.day)}: ${pct(r.wastePct, 2)}${b ? `, ${b.id}` : ""}`}</title></circle>; })}
+      {rows.map((r, i) => { const b = batchOf(r), over = r.wastePct > r.limitPct, on = !!b && b.id === chosen; return <g key={r.day} className={b ? "cursor-pointer" : undefined} onClick={b ? () => onBatch(b.id) : undefined}><circle cx={x(i)} cy={y(r.wastePct)} r={on ? 4.5 : b?.anomaly ? 3.5 : 2.25}
+        fill={b?.anomaly || over ? "var(--bad-mark)" : "var(--series-1)"} stroke={on ? "var(--ink)" : "var(--surface)"} strokeWidth={on ? 1.5 : 0.75} />
+        {/* A wider invisible target: the dot itself is too small to hit. */}
+        <circle cx={x(i)} cy={y(r.wastePct)} r={6} fill="transparent" /><title>{`${day(r.day)}: ${pct(r.wastePct, 2)}${b ? `, ${b.id}` : ""}`}</title></g>; })}
       <text x={L} y={H - 4} fontSize={9} fill="var(--ink-3)">{day(rows[0]!.day)}</text><text x={W - R} y={H - 4} textAnchor="end" fontSize={9} fill="var(--ink-3)">{day(rows.at(-1)!.day)}</text>
     </svg>
-    <p className="text-xs text-ink-2">Red dots are over the limit; larger ones are unusual batches. Click one to open it.</p>
   </Section>;
 }
 /** Minutes each machine stood still, in flow order. Picking one drills the 3D view to it. */
@@ -79,7 +79,6 @@ export function WastePanel({ role, where, go, data }: PanelProps) {
     <ul className="grid gap-1.5">{lines.map((l) => <li key={l.id}><button type="button" aria-pressed={l.id === path[0]} onClick={() => drill(l.id === path[0] ? [] : [l.id])} className={cn("w-full rounded-xl border border-transparent p-2.5 text-left hover:bg-surface-2", l.id === chosen?.id && "border-line bg-surface")}>
       <span className="mb-2 flex items-center justify-between gap-2 text-sm"><span className="font-medium">{l.name}</span><span className="flex items-center gap-2"><span className="tabular-nums">{pct(l.wastePct, 2)}</span><StatusPill status={l.wastePct > l.wasteLimitPct ? "bad" : "good"}>{l.wastePct > l.wasteLimitPct ? "Over limit" : "Within limit"}</StatusPill></span></span>
       <Meter value={l.wastePct} max={max} ticks={[l.wasteLimitPct]} status={l.wastePct > l.wasteLimitPct ? "bad" : "good"} /></button></li>)}</ul>
-    <p className="-mt-3 text-xs text-ink-2">Leaf wasted in 30 days. The tick is the limit for the line. Pick a line to open it.</p>
     {query.error && <p role="alert">{query.error.message}</p>}
     {f && chosen && batch && <BatchFacts b={batch} line={chosen} pack={path[3] ?? null} role={role} go={go} lots={data.lots} />}
     {f && chosen && <Daily f={f} line={chosen} chosen={batch?.id ?? null} onBatch={(id) => drill([chosen.id, machine?.name ?? chosen.machines[0]!.name, id])} />}

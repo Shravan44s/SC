@@ -3,6 +3,7 @@ import { asc, eq } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import * as t from "@/db/schema";
 import type { JourneyStage, JourneyView } from "@/lib/contracts";
+import { stopOn } from "@/lib/features";
 import { SRC, ratio, sum } from "../shared";
 
 const STAGES: Record<JourneyStage["name"], { note: string; plannedLoss: boolean }> = {
@@ -19,7 +20,8 @@ export async function getJourney(lot?: string | null): Promise<JourneyView | nul
     db.select().from(t.leafLots).where(eq(t.leafLots.kind, "processed")).orderBy(t.leafLots.id), db.select().from(t.grades),
     db.select().from(t.processingSteps).orderBy(asc(t.processingSteps.seq)), db.select().from(t.labSamples).orderBy(asc(t.labSamples.sampledOn))]);
   if (lot && !lots.some((l) => l.id === lot)) return null;
-  const mine = steps.filter((s) => !lot || s.lotId === lot);
+  // Blending and making happen at the factory, so the chain ends at storage while that is off.
+  const mine = steps.filter((s) => (!lot || s.lotId === lot) && (stopOn("factory") || (s.stage !== "Blending" && s.stage !== "Manufacturing")));
   let remaining = 100;
   const stages = [...new Set(mine.map((s) => s.seq))].map((seq): JourneyStage => {
     const group = mine.filter((s) => s.seq === seq), name = group[0]!.stage as JourneyStage["name"];
@@ -33,5 +35,5 @@ export async function getJourney(lot?: string | null): Promise<JourneyView | nul
     const s = samples.filter((x) => x.sampledOn === date && (!lot || x.lotId === lot)), w = sum(s.map((x) => stock.get(x.lotId) ?? 0));
     return s.length ? [{ date, pct: Math.round(ratio(sum(s.map((x) => x.moisturePct * (stock.get(x.lotId) ?? 0))), w) * 10) / 10 }] : [];
   });
-  return { lot: lot ?? null, lots: lots.map((l) => ({ id: l.id, label: `${l.id}, ${grades.find((g) => g.id === l.gradeId)!.name}` })), stages, moisture, sources: [SRC.movements, SRC.lab, SRC.mes] };
+  return { lot: lot ?? null, lots: lots.map((l) => ({ id: l.id, label: `${l.id}, ${grades.find((g) => g.id === l.gradeId)!.name}` })), stages, moisture, sources: [SRC.movements, SRC.lab, ...(stopOn("factory") ? [SRC.mes] : [])] };
 }

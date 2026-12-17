@@ -133,8 +133,7 @@ function Bays({ lines, item, onItem, solid, night }: { lines: LineView[]; item: 
       const l = lines.find((x) => x.id === id);
       return l && <Label key={id} position={[bayX(i), HH + 2.9, HZ]} interactive priority={id === item ? 4 : l.status === "bad" ? 3 : 2}>
         <button type="button" tabIndex={-1} onClick={() => onItem(id === item ? null : id)} className="block text-left">
-          <span className="flex items-center gap-1.5 whitespace-nowrap font-semibold"><span className="size-2 rounded-full" style={{ background: l.status === "bad" ? t["bad-mark"] : l.status === "warn" ? t["warn-mark"] : l.status === "good" ? t["good-mark"] : t["line-strong"] }} aria-hidden />{l.name}, {pct(l.wastePct)} waste</span>
-          <span className="block whitespace-nowrap text-ink-2">{l.statusLabel}</span>
+          <span className="flex items-center gap-1.5 whitespace-nowrap font-semibold"><span className="size-2 rounded-full" style={{ background: l.status === "bad" ? t["bad-mark"] : l.status === "warn" ? t["warn-mark"] : l.status === "good" ? t["good-mark"] : t["line-strong"] }} aria-hidden />{l.name}{l.status !== "good" && <>, {pct(l.wastePct)} waste</>}</span>
         </button></Label>;
     })}
   </>;

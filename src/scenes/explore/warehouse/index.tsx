@@ -7,7 +7,7 @@ import { day, int, mt, pct, usd } from "@/lib/format";
 import { DRY_STORE_MAX_HUMIDITY } from "@/lib/thresholds";
 import { ExplorerShell, type Card, type Level } from "../shell";
 import type { ExploreProps } from "../types";
-import { aislesOf, readPath, worst } from "./aisles";
+import { aisleOf, aislesOf, readPath, worst } from "./aisles";
 import { KG_CASE, stackOf } from "./layout";
 import { WarehouseScene, daysText, type Picked } from "./scene";
 import { ZONES_SHOT, ZonesScene, zonesOf } from "./zones";
@@ -15,10 +15,10 @@ import { STOCK_OR_PROCESS } from "../process-view";
 
 /** One shot per level, aimed at the podium. The shell slides the picture clear of the side panel and the title column. */
 const SHOTS: Level["shot"][] = [
-  { pos: [0, 7.4, 10.6], target: [0, 0.2, 0.3] },
-  { pos: [0, 4, 9.4], target: [0, 0.7, 0] },
-  { pos: [1.5, 3.4, 9], target: [0, 0.8, 1.4] },
-  { pos: [0.3, 3.3, 8.6], target: [0, 0.95, 1.3] },
+  { pos: [0, 7.4, 10.6], target: [0, 0.2, 0.3], box: [[-4.7, 0, -2.9], [4.5, 1.6, 3.1]] },
+  { pos: [0, 4, 9.4], target: [0, 0.7, 0], box: [[-4.2, 0, -0.8], [3.9, 2.1, 1]] },
+  { pos: [1.5, 3.4, 9], target: [0, 0.8, 1.4], box: [[-2.8, 0, -0.4], [2.8, 2.3, 3.5]] },
+  { pos: [0.3, 3.3, 8.6], target: [0.1, 0.85, 1.3], box: [[-3.1, 0, 0.3], [3.4, 2.5, 4]] },
 ];
 const NO_LOTS: LotAgeing[] = [];
 /** The worst status in a set, with the API's own words for it. */
@@ -54,19 +54,24 @@ export default function WarehouseExplorer({ path, go, role, pad }: ExploreProps)
     { crumb: "Ageing", hint: "Click an aisle to walk along it", shot: SHOTS[0]! },
     { crumb: aisle?.id ?? "Aisle", hint: `Click a lot to bring it forward · one case is about ${mt(KG_CASE)}`, shot: SHOTS[1]! },
     { crumb: lot?.id ?? "Lot", hint: "Click a case to open it", shot: SHOTS[2]! },
-    { crumb: caseIdx === null ? "Case" : `Case ${caseIdx + 1}`, hint: "The tubes are the store and the leaf; the bars are the risk score", shot: SHOTS[3]! },
+    { crumb: caseIdx === null ? "Case" : `Case ${caseIdx + 1}`, hint: "Tubes show the leaf and the store air; each outline is the most that part can add to the risk score", shot: SHOTS[3]! },
   ];
 
   const [mode, setMode] = useState("stock"), [zoneId, setZoneId] = useState<string | null>(null);
   const modes = STOCK_OR_PROCESS(mode, setMode, "Aisles");
+  // An aisle or lot picked in the side panel lives in the racks, so leave the stores view to show it.
+  const key = path.join("/"), [seen, setSeen] = useState(key);
+  if (key !== seen) { setSeen(key); if (key) setMode("stock"); }
   const zones = useMemo(() => zonesOf(lots), [lots]);
   if (allowed && mode === "process") {
     const z = zones.find((x) => x.id === zoneId), moves = lots.filter((l) => l.action === "transfer");
-    const zCards: Card[] = z ? [{ label: "Humidity", value: `${pct(z.humidity, 0)}, dry store ${DRY_STORE_MAX_HUMIDITY}% max` }, { label: "Temperature", value: `${z.temp} °C` }, { label: "Stock", value: mt(z.kg) },
-      { label: "Lots", value: z.lots.map((l) => l.id).join(", ") }] : [{ label: "Stores", value: int(zones.length) }, { label: "Too humid", value: int(zones.filter((x) => x.status === "bad").length) }, { label: "Moves to make", value: moves.length ? moves.map((l) => l.id).join(", ") : "None" }];
+    const zCards: Card[] = z ? [{ label: "Humidity", value: `${pct(z.humidity, 0)}, dry store ${DRY_STORE_MAX_HUMIDITY}% max` }, { label: "Temperature", value: `${z.temp} °C` }, { label: "Stock", value: mt(z.kg) }] : [{ label: "Stores", value: int(zones.length) }, { label: "Too humid", value: int(zones.filter((x) => x.status === "bad").length) }, { label: "Moves to make", value: moves.length ? moves.map((l) => l.id).join(", ") : "None" }];
+    const openLot = (l: LotAgeing) => { setMode("stock"); go([aisleOf(l), l.id]); };
+    const zLots = z && <div className="glass max-w-sm rounded-xl p-3 text-sm"><p className="font-medium">Lots in this store</p>
+      <ul className="mt-2 flex flex-wrap gap-1.5">{z.lots.map((l) => <li key={l.id}><button type="button" onClick={() => openLot(l)} className="min-h-8 rounded-full border border-line bg-surface px-3 text-xs font-medium hover:border-accent">{l.id}</button></li>)}</ul></div>;
     return <ExplorerShell eyebrow="Leaf warehouse · Stores" title={z ? z.name : "Air in each store"} subtitle={z ? (z.status === "bad" ? "Too humid for ageing leaf" : "Dry enough") : `Columns are humidity; the ring is the ${DRY_STORE_MAX_HUMIDITY}% dry limit. Forklifts show the moves the plan calls for.`}
       status={z ? { status: z.status, label: z.status === "bad" ? "Too humid" : z.status === "warn" ? "Near the limit" : "Dry" } : undefined}
-      cards={zCards} modes={modes} pad={pad} floor={7.5} ring={4.6} levels={[{ crumb: "Stores", hint: "Pick a store to see its air and lots", shot: ZONES_SHOT }]} depth={0} onDepth={() => setZoneId(null)}>
+      cards={zCards} aside={zLots} modes={modes} pad={pad} floor={7.5} levels={[{ crumb: "Stores", hint: "Pick a store to see its air and lots", shot: ZONES_SHOT }]} depth={0} onDepth={() => setZoneId(null)}>
       <ZonesScene zones={zones} picked={zoneId} onPick={(id) => setZoneId(id === zoneId ? null : id)} />
     </ExplorerShell>;
   }
@@ -99,7 +104,8 @@ export default function WarehouseExplorer({ path, go, role, pad }: ExploreProps)
     }
   }
 
-  return <ExplorerShell eyebrow={eyebrow} levels={levels} depth={depth} onDepth={onDepth} title={title} subtitle={subtitle} status={status} cards={cards} pad={pad} floor={7.5} modes={allowed ? modes : undefined}>
+  return <ExplorerShell eyebrow={eyebrow} levels={levels} depth={depth} onDepth={onDepth} title={title} subtitle={subtitle} status={status} cards={cards} pad={pad} floor={7.5} modes={allowed ? modes : undefined}
+    locked={allowed ? undefined : { role, permission: "ageing", what: "lot ageing" }}>
     {aisles.length > 0 && <WarehouseScene aisles={aisles} picked={picked} pick={pick} />}
   </ExplorerShell>;
 }

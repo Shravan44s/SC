@@ -110,7 +110,7 @@ export function CaseModel({ open, skip, color, pickable, onPick }: { open: RefOb
   const { hover, handlers } = usePicks(ids, pickable, onPick);
   useFrame(() => {
     const f = open.current, ends = ease(Math.min(1, f * 1.3)), long = ease(Math.max(0, (f - 0.18) / 0.82));
-    if (za.current) za.current.rotation.x = long * 2.45;
+    if (za.current) za.current.rotation.x = long * 3.3; // the front flap lies right back, so its lit inside faces you
     if (zb.current) zb.current.rotation.x = -long * 2.45;
     if (xa.current) xa.current.rotation.z = -ends * 2.3;
     if (xb.current) xb.current.rotation.z = ends * 2.3;
@@ -139,9 +139,17 @@ export function CaseModel({ open, skip, color, pickable, onPick }: { open: RefOb
 }
 
 /* ── Outer (a carton of 10 packs) ───────────────────────── */
+/** Packs a hair smaller than their slot, so you can see where one ends and the next begins. */
+const PACK_IN: V3 = [PACK[0] - 0.03, PACK[1] - 0.02, PACK[2] - 0.01];
+/** The pale band round each pack, where PackModel has it. */
+function useSeal() {
+  const g = useMemo(() => new BoxGeometry(PACK_IN[0] + 0.004, 0.12, PACK_IN[2] + 0.004).translate(0, -PACK[1] / 2 + 0.2, 0), []);
+  useEffect(() => () => g.dispose(), [g]);
+  return g;
+}
 /** A tray with a lid hinged at the back. Ten packs lie inside in two layers. */
 export function OuterModel({ open, skip, color, pickable, onPick }: { open: RefObject<number>; skip: number | null; color: string; pickable: boolean; onPick: (slot: number) => void }) {
-  const kraft = useKraft(), geo = useBox(PACK), lid = useRef<Group>(null);
+  const kraft = useKraft(), geo = useBox(PACK_IN), seal = useSeal(), lid = useRef<Group>(null);
   const ids = useMemo(() => PACK_SLOTS.map((_, i) => i).filter((i) => i !== skip), [skip]);
   const items = useMemo<Item[]>(() => ids.map((i) => ({ pos: PACK_SLOTS[i]!, rot: PACK_LIE })), [ids]);
   const { hover, handlers } = usePicks(ids, pickable, onPick);
@@ -169,6 +177,7 @@ export function OuterModel({ open, skip, color, pickable, onPick }: { open: RefO
     {/* Tear strip round the overwrap. */}
     <mesh position={[0, H / 2 - 0.08, D / 2 + 0.017]} raycast={() => null}><boxGeometry args={[W + 0.03, 0.025, 0.004]} /><meshBasicMaterial color="#d6b25e" transparent opacity={0.8} /></mesh>
     <Copies items={items} geometry={geo} {...handlers}><meshStandardMaterial color={color} roughness={0.5} /></Copies>
+    <Copies items={items} geometry={seal}><meshStandardMaterial color={mix(color, "#ffffff", 0.8)} roughness={0.55} /></Copies>
     {hover !== null && <Halo at={PACK_SLOTS[hover]!} size={PACK} rot={PACK_LIE} />}
   </group>;
 }

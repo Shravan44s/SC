@@ -1,4 +1,5 @@
 "use client";
+import { stopOn } from "@/lib/features";
 import { StatusPill } from "@/components/ui";
 import { useApi } from "@/lib/api";
 import { cn } from "@/lib/cn";
@@ -16,7 +17,7 @@ function Card({ s, waste }: { s: SupplierScore; waste: number }) {
     <p className="mt-2 text-pretty text-sm">{s.note}</p>
     <ul className="mt-3 grid gap-2 text-sm">{s.parts.map((p) => <li key={p.label}><div className="flex justify-between gap-3"><span>{p.label}</span><span className="tabular-nums text-ink-2">{int(p.points)} of {int(p.max)}</span></div>
       <Meter className="mt-1 h-1.5" value={p.points} max={p.max} status={p.points / p.max >= 0.75 ? "good" : p.points / p.max >= 0.5 ? "warn" : "bad"} /><p className="mt-0.5 text-xs text-ink-2">{p.detail}</p></li>)}</ul>
-    {s.factoryWastePct !== null && <p className="mt-3 text-xs text-ink-2">Factory waste on batches that used this leaf: {pct(s.factoryWastePct)}, against {pct(waste)} across all leaf. Line problems cause most waste, so this is a hint, not part of the score.</p>}
+    {stopOn("factory") && s.factoryWastePct !== null && <div className="mt-2"><More label="Factory waste"><p className="text-xs text-ink-2">Batches that used this leaf: {pct(s.factoryWastePct)}, against {pct(waste)} across all leaf. A hint, not part of the score.</p></More></div>}
   </article>;
 }
 function Rows({ list, at, pick }: { list: SupplierScore[]; at: string | null; pick: (s: SupplierScore) => void }) {
@@ -38,7 +39,7 @@ export function SuppliersPanel({ where, go }: PanelProps) {
     const talk = farmers.filter((f) => f.status === "bad").length;
     return <>
       {farmer ? <Card s={farmer} waste={d.factoryWastePct} /> : cluster ? <Card s={cluster} waste={d.factoryWastePct} />
-        : <Lead sub="Scored on dry leaf at buying, on-grade leaf, threshing loss and the grader's score. Pick a cluster or a farmer.">{talk ? `${talk} farmers need a talk before next season, and ${weak.length - talk} more are worth watching.` : `${weak.length} farmers are worth watching.`}</Lead>}
+        : <Lead>{talk ? `${talk} farmers need a talk before next season, and ${weak.length - talk} more are worth watching.` : `${weak.length} farmers are worth watching.`}</Lead>}
       <Section title="Clusters"><Rows list={d.clusters} at={clusterId ?? null} pick={pickCluster} /></Section>
       {weak.length > 0 && <Section title={`Farmers to talk to${cluster ? `, ${cluster.name.split(",")[0]}` : ""}`}><Rows list={weak} at={farmerId ?? null} pick={pickFarmer} /></Section>}
       {strong.length > 0 && <More label={`${strong.length} reliable farmers`}><Rows list={strong} at={farmerId ?? null} pick={pickFarmer} /></More>}

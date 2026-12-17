@@ -3,7 +3,7 @@ import { useFrame } from "@react-three/fiber";
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { BoxGeometry, Color, RingGeometry, type BufferGeometry, type Group } from "three";
 import type { GraphNode, NetworkSite, Status } from "@/lib/contracts";
-import { int, kg, mt, pct } from "@/lib/format";
+import { int, pct } from "@/lib/format";
 import { useTokens } from "@/lib/tokens";
 import { Label } from "@/scenes/shared/label";
 import { Copies, finish, type Item } from "@/scenes/shared/kit";
@@ -30,10 +30,12 @@ const FARMER_PODIUM = spot([-1.8, 0, 0.3], [0, 0.45, 0], 2.7), FARMER_PARK = spo
 const FARMER_BAR: V3 = [0.16, 0.02, -0.13];
 const ROW_AT: V3 = [1.3, 0, 0.6];
 const stackSlot = (i: number, n: number): V3 => [(i - (n - 1) / 2) * 0.9, 0, 0];
-const STACK_PODIUM = spot([-2.3, 0, 0.1], [0, 0.4, 0], 1.5);
-const OPEN_PODIUM = spot([0, 0.12, 1.0], [0, -0.12, 0], 1.6);
-/** Where the leaf went, one column per kind, behind the open bale. */
-const CHAIN_X = { green: -0.5, processed: 1.25, blend: 3.0 } as const, CHAIN_Z = -1.5;
+/* One bale: its pallet at the back left, the open bale in front, and behind it one row with every lot the leaf went into. */
+const STACK_PODIUM = spot([-3.4, 0, -1.2], [0, 0.35, 0], 1.2);
+const OPEN_PODIUM = spot([0.1, 0.12, 1.0], [0, 0, 0], 1.5);
+/** Where the leaf went: green lots, processed lots, blends, side by side in one row so nothing stands in front of anything else. */
+const CHAIN_STEP = 1.65, CHAIN_Z = -2.5, CHAIN_MID = 0.95;
+const chainX = (i: number, n: number) => CHAIN_MID + (i - (n - 1) / 2) * CHAIN_STEP;
 /** Moisture dials read from 10 to 20%, so the wet line sits at the top. */
 const DIAL = [10, 20] as const;
 
@@ -120,9 +122,7 @@ function ClusterPlot({ c, site, i, depth, focused, max, field, kit, onPick }: { 
     {Number.isFinite(moisture) && <group position={[PLOT.w / 2 + 0.3, 0, -0.5]}><Gauge value={moisture} status={site.status} /></group>}
     {depth === 0 && <Label position={[0, 2.6, 0]} priority={2}>
       <p className="font-medium">{site.name}</p>
-      <p className="text-ink-2">{c ? mt(c.node.kg) : stat("Leaf bought")} bought{Number.isFinite(moisture) && <> · {pct(moisture)} moisture</>}</p>
-      {c && <p className="text-ink-2">{c.node.detail}</p>}
-      {site.status !== "good" && <p className="font-medium text-warn">Wet leaf at buying</p>}
+      {site.status !== "good" && <p className="font-medium text-warn">Wet leaf{Number.isFinite(moisture) && <> · {pct(moisture)}</>}</p>}
     </Label>}
   </group>;
 }
@@ -161,7 +161,6 @@ function FarmerGrid({ c, depth, grid, hidden, kit, onPick }: { c: Cluster; depth
     <Copies items={bars} geometry={kit.bar} onPick={pick} onOver={hover} onOut={() => setOver(null)}><meshStandardMaterial color="#ffffff" roughness={0.5} /></Copies>
     {f && <Label position={[farmerSlot(hot!)[0], farmerHeight(f, most) + 0.35, farmerSlot(hot!)[2]]} priority={5}>
       <p className="font-medium">{f.node.label}</p>
-      <p className="text-ink-2">{mt(f.node.kg)} sold · {f.node.detail}{f.moisture !== null && <> · {pct(f.moisture)}</>}</p>
       {f.offGrade && <p className="font-medium text-bad">Leaf in an off-grade lot</p>}
       {!f.offGrade && f.wet > 0 && <p className="font-medium text-warn">{int(f.wet)} wet bale {f.wet === 1 ? "card" : "cards"}</p>}
     </Label>}
@@ -185,7 +184,7 @@ function FlyingFarmer({ c, f, depth, grid, kit, onPick }: { c: Cluster; f: Farme
       <Bar at={FARMER_BAR} height={h} width={0.08} color={statusColor(t, f.status)} />
     </Pick>
     {f.moisture !== null && <Grow on={depth === 2} at={[0.3, 0, 0.12]}><Gauge value={f.moisture} status={f.wet ? "warn" : "good"} size={0.09} /></Grow>}
-    {depth === 2 && <Label position={[FARMER_BAR[0], h + 0.2, FARMER_BAR[2]]} priority={3}><p className="font-medium">{mt(f.node.kg)} sold</p><p className="text-ink-2">{f.node.detail}{f.moisture !== null && <> · {pct(f.moisture)} moisture</>}</p></Label>}
+    {depth === 2 && <Label position={[FARMER_BAR[0], h + 0.2, FARMER_BAR[2]]} priority={3}><p className="font-medium">{f.node.label}</p></Label>}
   </group>;
 }
 
@@ -210,10 +209,7 @@ function BaleStack({ b, i, n, depth, picked, row, kit, onPick }: { b: Bale; i: n
     </group>
     <Frame w={w + 0.12} d={d + 0.12} color={color} />
     {depth === 2 && <Label position={[0, top + 0.3, 0]} priority={4}>
-      <p className="font-medium">{b.node.label}</p>
-      <p className="text-ink-2">{kg(b.node.kg)}{b.facts.moisture !== null && <> · {pct(b.facts.moisture)}</>}</p>
-      {b.status === "bad" && <p className="font-medium text-bad">Off-grade lot</p>}
-      {b.status === "warn" && <p className="font-medium text-warn">Wet</p>}
+      <p className="font-medium">{b.node.label}{b.status === "bad" && <span className="text-bad"> · off-grade</span>}{b.status === "warn" && <span className="text-warn"> · wet</span>}</p>
     </Label>}
   </group>;
 }
@@ -228,6 +224,8 @@ function BaleRow({ f, depth, pick, kit, onPick }: { f: Farmer; depth: number; pi
 
 /* ── Level 3: one bale lifts off the pallet onto the scale, its jute falls open and the cured hands show ── */
 const OPEN = { w: 1.0, h: 0.46, d: 0.72 };
+/** Lifts the cured leaf out of the shade of the open bale. */
+const CURED = new Color(1.9, 1.65, 1.35);
 function OpenBale({ b, depth, stand, kit }: { b: Bale; depth: number; stand: RefObject<Group | null>; kit: Kit }) {
   const t = useTokens(), still = useReducedMotion(), ref = useRef<Group>(null);
   const flaps = useRef<(Group | null)[]>([]), open = useRef(0);
@@ -246,7 +244,7 @@ function OpenBale({ b, depth, stand, kit }: { b: Bale; depth: number; stand: Ref
   const hands = useMemo(() => {
     const out: Item[] = [];
     for (let layer = 0; layer < 2; layer++) for (let row = 0; row < 2; row++) for (let k = 0; k < 4; k++)
-      out.push({ pos: [-0.36 + k * 0.24, 0.07 + layer * 0.13, row ? 0.31 : -0.31], rot: [-Math.PI / 2 + 0.12, row ? Math.PI : 0, (k - 1.5) * 0.08], scale: [0.85, 0.85, 0.7] });
+      out.push({ pos: [-0.36 + k * 0.24, 0.07 + layer * 0.13, row ? 0.31 : -0.31], rot: [row ? Math.PI / 2 - 0.12 : -Math.PI / 2 + 0.12, 0, (k - 1.5) * 0.06], scale: [0.8, 0.8, 0.7], color: CURED });
     return out;
   }, []);
   const q = paints(kit.p), jute = `#${q.jute.c.getHexString()}`, rope = `#${q.rope.c.getHexString()}`;
@@ -258,18 +256,17 @@ function OpenBale({ b, depth, stand, kit }: { b: Bale; depth: number; stand: Ref
   return <group ref={ref}>
     {/* Platform scale under the bale, with its readout post. */}
     <mesh position-y={-0.06} castShadow receiveShadow><boxGeometry args={[w + 0.2, 0.1, d + 0.2]} /><meshStandardMaterial color={steel.color} roughness={steel.roughness} metalness={steel.metalness} /></mesh>
-    <mesh position={[w / 2 + 0.25, 0.3, -d / 2]} castShadow><cylinderGeometry args={[0.025, 0.03, 0.8, 10]} /><meshStandardMaterial color={steel.color} roughness={steel.roughness} metalness={steel.metalness} /></mesh>
-    <mesh position={[w / 2 + 0.25, 0.75, -d / 2 + 0.03]} rotation-x={-0.2}><boxGeometry args={[0.3, 0.17, 0.06]} /><meshStandardMaterial color={screen.color} roughness={screen.roughness} emissive={screen.emissive} emissiveIntensity={screen.glow} /></mesh>
+    <mesh position={[w / 2 + 0.66, -0.07, 0]} castShadow><cylinderGeometry args={[0.1, 0.12, 0.03, 20]} /><meshStandardMaterial color={steel.color} roughness={steel.roughness} metalness={steel.metalness} /></mesh>
+    <mesh position={[w / 2 + 0.66, 0.2, 0]} castShadow><cylinderGeometry args={[0.025, 0.03, 0.54, 10]} /><meshStandardMaterial color={steel.color} roughness={steel.roughness} metalness={steel.metalness} /></mesh>
+    <mesh position={[w / 2 + 0.66, 0.5, 0.03]} rotation-x={-0.2}><boxGeometry args={[0.3, 0.17, 0.06]} /><meshStandardMaterial color={screen.color} roughness={screen.roughness} emissive={screen.emissive} emissiveIntensity={screen.glow} /></mesh>
     {wall([w, 0.03, d], [0, 0.015, 0], "x")}
     <group ref={(g) => { flaps.current[0] = g; }} position={[0, 0, d / 2]}>{wall([w, h, 0.03], [0, h / 2, 0], "x")}</group>
     <group ref={(g) => { flaps.current[1] = g; }} position={[0, 0, -d / 2]}>{wall([w, h, 0.03], [0, h / 2, 0], "x")}</group>
     <group ref={(g) => { flaps.current[2] = g; }} position={[w / 2, 0, 0]}>{wall([0.03, h, d], [0, h / 2, 0], "z")}</group>
     <group ref={(g) => { flaps.current[3] = g; }} position={[-w / 2, 0, 0]}>{wall([0.03, h, d], [0, h / 2, 0], "z")}</group>
     <Copies items={hands} geometry={kit.hand}><LeafMaterial cut={0.35} /></Copies>
-    {b.facts.moisture !== null && <Grow on={depth >= 3} at={[-w / 2 - 0.35, 0, -0.1]}><Gauge value={b.facts.moisture} status={b.facts.moisture > WET_AT_BUYING ? "warn" : "good"} size={0.16} /></Grow>}
-    {depth >= 3 && <Label position={[w / 2 + 0.25, 1.05, -d / 2]} priority={4}><p className="font-medium tabular-nums">{kg(b.node.kg)}</p><p className="text-ink-2">{b.facts.bales !== null ? `${int(b.facts.bales)} bales` : b.node.label}</p></Label>}
-    {depth >= 3 && b.facts.moisture !== null && <Label position={[-w / 2 - 0.35, 0.62, -0.1]} priority={3}><p className="font-medium">{pct(b.facts.moisture)}</p><p className="text-ink-2">moisture, wet above {WET_AT_BUYING}%</p></Label>}
-    {depth >= 3 && b.facts.grade && <Label position={[0, h + 0.3, 0]} priority={2}><p className="font-medium">{b.facts.grade}</p></Label>}
+    {b.facts.moisture !== null && <Grow on={depth >= 3} at={[-w / 2 - 0.68, -0.08, 0]}><Gauge value={b.facts.moisture} status={b.facts.moisture > WET_AT_BUYING ? "warn" : "good"} size={0.16} /></Grow>}
+    {depth >= 3 && b.facts.moisture !== null && b.facts.moisture > WET_AT_BUYING && <Label position={[-w / 2 - 0.68, 0.5, 0]} priority={3}><p className="whitespace-nowrap font-medium text-warn">{pct(b.facts.moisture)} moisture</p></Label>}
   </group>;
 }
 
@@ -280,22 +277,23 @@ function Chain({ farms, b, depth, kit }: { farms: Farms; b: Bale; depth: number;
   useEffect(() => () => Object.values(geos).forEach((g) => g.dispose()), [geos]);
   useRise(ref, depth >= 3, [0, 0, 0], -2);
   const kinds = ["green", "processed", "blend"] as const, line = finish(t, "line"), most = Math.max(1, ...kinds.flatMap((k) => down[k].map((x) => x.kg)));
-  const word = { green: "Green lot", processed: "Processed lot", blend: "Blend" }, scale = { green: 0.62, processed: 0.55, blend: 0.5 };
+  const scale = { green: 0.62, processed: 0.55, blend: 0.5 };
   const status = (n: GraphNode): Status => (n.offGrade ? "bad" : "neutral");
-  const toLot = { x: CHAIN_X.green - OPEN_PODIUM.pos.x, z: CHAIN_Z - OPEN_PODIUM.pos.z };
+  const row = kinds.flatMap((k) => down[k].map(({ node, kg: flow }) => ({ k, node, flow })));
+  if (!row.length) return <group ref={ref} />;
+  const first = chainX(0, row.length), last = chainX(row.length - 1, row.length), BUS = 0.62;
+  const path = (x: number, z: number, w: number, d: number) => <mesh position={[x, 0.01, z]} raycast={() => null}><boxGeometry args={[w, 0.02, d]} /><meshStandardMaterial color={line.color} roughness={line.roughness} /></mesh>;
   return <group ref={ref}>
-    {kinds.map((k, ci) => down[k].map(({ node, kg: flow }, j) => {
-      const x = CHAIN_X[k], z = CHAIN_Z + j * 0.85, next = kinds[ci + 1];
-      return <group key={node.id} position={[x, 0, z]}>
-        <mesh geometry={geos[k]} scale={scale[k]} castShadow receiveShadow raycast={() => null}><MassMaterial /></mesh>
-        <Bar at={[0.42, 0, 0]} height={0.15 + 0.6 * (flow / most)} width={0.08} color={statusColor(t, node.offGrade ? "bad" : "good")} />
-        <mesh position-y={0.005} rotation-x={-Math.PI / 2} raycast={() => null}><ringGeometry args={[0.4, 0.45, 40]} /><meshBasicMaterial color={statusColor(t, status(node))} toneMapped={false} /></mesh>
-        {next && down[next].length > 0 && j === 0 && <mesh position={[(CHAIN_X[next] - x) / 2, 0.01, 0]} raycast={() => null}><boxGeometry args={[CHAIN_X[next] - x - 0.95, 0.02, 0.05]} /><meshStandardMaterial color={line.color} roughness={line.roughness} /></mesh>}
-        <Label position={[0, 0.95, 0]} priority={3}><p className="text-ink-3">{word[k]}</p><p className="font-medium">{node.label}</p><p className="text-ink-2">{mt(flow)} in{node.offGrade ? " · off-grade" : ""}</p></Label>
-      </group>;
-    }))}
-    {down.green.length > 0 && <mesh position={[OPEN_PODIUM.pos.x + toLot.x / 2, 0.01, OPEN_PODIUM.pos.z + toLot.z / 2]} rotation-y={Math.atan2(toLot.x, toLot.z)} raycast={() => null}>
-      <boxGeometry args={[0.05, 0.02, Math.max(0.1, Math.hypot(toLot.x, toLot.z) - 1.3)]} /><meshStandardMaterial color={line.color} roughness={line.roughness} /></mesh>}
+    {/* One line from the bale, with a branch to each lot it fed. */}
+    {path((Math.min(first, OPEN_PODIUM.pos.x) + last) / 2, CHAIN_Z + BUS, last - Math.min(first, OPEN_PODIUM.pos.x) + 0.05, 0.05)}
+    {path(OPEN_PODIUM.pos.x, (CHAIN_Z + BUS + OPEN_PODIUM.pos.z - 1.25) / 2, 0.05, OPEN_PODIUM.pos.z - 1.25 - CHAIN_Z - BUS)}
+    {row.map(({ k, node, flow }, i) => <group key={node.id} position={[chainX(i, row.length), 0, CHAIN_Z]}>
+      <mesh geometry={geos[k]} scale={scale[k]} castShadow receiveShadow raycast={() => null}><MassMaterial /></mesh>
+      <Bar at={[0.42, 0, 0]} height={0.15 + 0.6 * (flow / most)} width={0.08} color={statusColor(t, node.offGrade ? "bad" : "good")} />
+      <mesh position-y={0.005} rotation-x={-Math.PI / 2} raycast={() => null}><ringGeometry args={[0.5, 0.54, 48]} /><meshBasicMaterial color={statusColor(t, status(node))} toneMapped={false} /></mesh>
+      <mesh position={[0, 0.01, (BUS + 0.54) / 2]} raycast={() => null}><boxGeometry args={[0.05, 0.02, BUS - 0.54]} /><meshStandardMaterial color={line.color} roughness={line.roughness} /></mesh>
+      <Label position={[0, 1.05, 0]} priority={3}><p className="whitespace-nowrap font-medium">{node.label}{node.offGrade && <span className="text-bad"> · off-grade</span>}</p></Label>
+    </group>)}
   </group>;
 }
 

@@ -27,7 +27,7 @@ export function MaterialsPanel({ where }: PanelProps) {
       <Lead sub={first?.nextPo && `${first.nextPo.id} arrives ${day(first.nextPo.dueOn)}, ${int(first.shortDays)} production days too late.`}>{first ? `${first.name} runs out in ${int(first.coverDays)} production days` : "No material runs short"}</Lead>
       {deep && <Section title={path[3] ? `What ${path[3].replace("pack-", "pack ")} of ${path[2]} is made of` : `What the packs in ${path[2]} are made of`}>
         <ul className="grid gap-2">{d.materials.filter((m) => m.type !== "Board" && !m.obsolete).map((m) => <li key={m.id} className="flex items-center justify-between gap-3 text-sm"><span className="flex items-center gap-2"><Dot status={m.status} />{m.name}</span><span className="text-ink-2">{m.beyondHorizon ? "Outlasts the plan" : `${int(m.coverDays)} days left`}</span></li>)}</ul>
-        <p className="mt-2 text-xs text-ink-2">Plus the board blank for the pack design. Every line draws on the same stock.</p></Section>}
+</Section>}
       {look.length > 0 && <Section title={`Days of stock, next ${HORIZON} production days`}><ul className="grid gap-5">{look.map((m) => <Row key={m.id} m={m} />)}</ul></Section>}
       {old.map((m) => { const o = m.obsolete!; return <div key={m.id} className="rounded-xl bg-warn-soft p-3 text-sm"><p className="font-medium">{m.name}</p><p className="mt-1">{usd(o.leftoverUsd)} of it will be left over when the pack changes on {day(o.on)}. {o.recommendation}</p></div>; })}
       <More label={`${fine.length} materials covered`}><ul className="grid gap-4">{fine.map((m) => <Row key={m.id} m={m} />)}</ul></More>

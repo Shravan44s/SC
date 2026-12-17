@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { CanvasTexture, Color, DataTexture, DoubleSide, LinearFilter, LinearMipmapLinearFilter, RepeatWrapping, RGBAFormat, SRGBColorSpace, UnsignedByteType, type Texture, type WebGLProgramParametersWithUniforms } from "three";
+import { useMotion } from "@/scenes/shared/scene-canvas";
 import { rng } from "./land-kit";
 import { usePalette } from "./palette";
 
@@ -106,4 +107,21 @@ const softLeaf = (s: WebGLProgramParametersWithUniforms) => {
 export function LeafMaterial({ cut = 0.4 }: { cut?: number }) {
   const { leaves } = useLandTextures(), p = usePalette();
   return <meshLambertMaterial vertexColors color={p.night ? DUSK_LEAF : DAY_LEAF} map={leaves} alphaTest={cut} side={DoubleSide} shadowSide={DoubleSide} onBeforeCompile={softLeaf} customProgramCacheKey={() => "land-leaf"} />;
+}
+
+/** Leaf cards that lean in gusts crossing the valley. Roots stay put; `sway` is how far a tip one unit up moves. */
+export function GrassMaterial({ sway = 0.14 }: { sway?: number }) {
+  const { leaves } = useLandTextures(), p = usePalette(), time = useRef({ value: 0 });
+  useMotion(true, (dt) => { time.current.value += dt; });
+  const patch = useMemo(() => (s: WebGLProgramParametersWithUniforms) => {
+    softLeaf(s);
+    s.uniforms.uTime = time.current; s.uniforms.uSway = { value: sway };
+    s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nuniform float uTime; uniform float uSway;").replace("#include <begin_vertex>", `#include <begin_vertex>
+      #ifdef USE_INSTANCING
+        vec2 root = instanceMatrix[3].xz;
+        float gust = sin(root.x * .11 + root.y * .07 - uTime * 1.1) * .6 + sin(root.x * .9 + root.y * 1.3 + uTime * 2.6) * .3 + .25;
+        transformed.xz += vec2(1., .45) * (gust * uSway * position.y * position.y);
+      #endif`);
+  }, [sway]);
+  return <meshLambertMaterial vertexColors color={p.night ? DUSK_LEAF : DAY_LEAF} map={leaves} alphaTest={0.35} side={DoubleSide} onBeforeCompile={patch} customProgramCacheKey={() => "land-grass"} />;
 }

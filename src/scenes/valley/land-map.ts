@@ -1,3 +1,4 @@
+import { stopOn } from "@/lib/features";
 import { CanvasTexture, Color, SRGBColorSpace } from "three";
 import { ROAD, SITE, groundY } from "./layout";
 import { blend, clamp, rng, smooth } from "./land-kit";
@@ -151,7 +152,7 @@ export function paintGround(p: Palette, scale = 512 / MAP[2]) {
   const river = (lw: number, k: Color, a: number) => { g.strokeStyle = css(k, a); g.lineWidth = lw; g.beginPath(); for (let z = z0 - 4; z < z0 + d + 4; z += 2) g.lineTo(riverX(z), z); g.stroke(); };
   river(17, lush, 0.3); river(13.5, lush, 0.4); river(10, blend(p.soil, p.grassDry, 0.5), 0.75); river(7, blend(p.soil, p.forest, 0.45), 1);
   // Yards: compacted gravel with broken edges.
-  for (const k of ["plant", "warehouse", "factory", "markets"] as const) {
+  for (const k of (["plant", "warehouse", "factory", "markets"] as const).filter(stopOn)) {
     const s = SITE[k];
     for (let i = 0; i < 90; i++) { const t = r() * 4, u = r() * 2 - 1, [ex, ez] = t < 1 ? [u, -1] : t < 2 ? [u, 1] : t < 3 ? [-1, u] : [1, u]; spot(s.x + ex * (s.hw - 0.6), s.z + ez * (s.hd - 0.6), 1.6 + r() * 2, r() > 0.35 ? yard : soil, 0.5); }
     g.fillStyle = css(yard); g.beginPath(); g.roundRect(s.x - s.hw + 0.6, s.z - s.hd + 0.6, s.hw * 2 - 1.2, s.hd * 2 - 1.2, 2); g.fill();

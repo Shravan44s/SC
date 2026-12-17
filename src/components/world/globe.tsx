@@ -1,4 +1,5 @@
 "use client";
+import { stopOn } from "@/lib/features";
 import * as am5 from "@amcharts/amcharts5";
 import worldLow from "@amcharts/amcharts5-geodata/worldLow";
 import * as am5map from "@amcharts/amcharts5/map";
@@ -11,7 +12,7 @@ import { useTokens, type Tokens } from "@/lib/tokens";
 import { useReducedMotion } from "@/store/prefs";
 import { FLOW, arcsOf, mix, nearest, onSphere, region, type Arc, type LngLat, type Sphere } from "./globe-math";
 
-export interface GlobeProps { network: NetworkView; /** Called when the dive into Brazil has nearly finished. */ onEnter: () => void; pad: { right: number; bottom: number; top: number }; flat: boolean; /** Set true to play the dive from outside, for example from a panel button. */ dive?: boolean }
+export interface GlobeProps { network: NetworkView; /** Called when the dive into Brazil has nearly finished. */ onEnter: () => void; /** Called once the globe is drawn. */ onReady?: () => void; pad: { right: number; bottom: number; top: number }; /** Set true to play the dive from outside, for example from a panel button. */ dive?: boolean }
 
 if (process.env.NEXT_PUBLIC_AMCHARTS_LICENSE) am5.addLicense(process.env.NEXT_PUBLIC_AMCHARTS_LICENSE);
 if (process.env.NEXT_PUBLIC_AMCHARTS_MAPS_LICENSE) am5.addLicense(process.env.NEXT_PUBLIC_AMCHARTS_MAPS_LICENSE);
@@ -19,7 +20,7 @@ if (process.env.NEXT_PUBLIC_AMCHARTS_MAPS_LICENSE) am5.addLicense(process.env.NE
 /** Brazil sits a little left of centre and tilted toward the viewer, so the south, where the leaf grows, is in full view. */
 const HOME = { rotX: 52, rotY: 17, zoom: 1.06 }, HEART: LngLat = { lng: -51, lat: -18 }, LABEL: LngLat = { lng: -55, lat: -9 };
 /** The first turn starts this far west of home, so the globe arrives at Brazil rather than spinning past it. */
-const FLAT_ZOOM = 2.3, INTRO_DEG = 40, INTRO_MS = 2800, SETTLE_MS = 1800, RETURN_MS = 9000, APPROACH_MS = 900, PLUNGE_MS = 850, GLIDE_MS = 1500;
+const INTRO_DEG = 40, INTRO_MS = 2800, SETTLE_MS = 1800, RETURN_MS = 9000, APPROACH_MS = 900, PLUNGE_MS = 850, GLIDE_MS = 1500;
 const RANK: Record<Status, number> = { bad: 3, warn: 2, good: 1, neutral: 0 };
 const worst = (s: { status: Status }[]): Status => s.reduce<Status>((w, x) => (RANK[x.status] > RANK[w] ? x.status : w), "neutral");
 const mark = (t: Tokens, s: Status) => t[s === "good" ? "good-mark" : s === "warn" ? "warn-mark" : s === "bad" ? "bad-mark" : "line-strong"];
@@ -56,7 +57,7 @@ function colours(t: Tokens) {
   };
 }
 
-export default function Globe({ network, onEnter, pad, flat, dive }: GlobeProps) {
+export default function Globe({ network, onEnter, onReady, pad, dive }: GlobeProps) {
   const t = useTokens(), still = useReducedMotion();
   const c = useMemo(() => colours(t), [t]);
   const brazil = useMemo(() => region(network, "Brazil"), [network]);
@@ -83,6 +84,7 @@ export default function Globe({ network, onEnter, pad, flat, dive }: GlobeProps)
     control.current.dive(onEnter);
   }, [onEnter]);
   useEffect(() => { if (dive) enter(); }, [dive, enter]);
+  useEffect(() => { if (ready) onReady?.(); }, [ready, onReady]);
   const act = useRef({ enter, place });
   useEffect(() => { act.current = { enter, place }; });
 
@@ -91,15 +93,13 @@ export default function Globe({ network, onEnter, pad, flat, dive }: GlobeProps)
     if (!host) return;
     const root = am5.Root.new(host);
     root.setThemes([]);
-    const quiet = live.current.still || flat;
+    const quiet = live.current.still;
     const chart = root.container.children.push(am5map.MapChart.new(root, {
-      panX: flat ? "translateX" : "rotateX", panY: flat ? "translateY" : "rotateY", wheelX: "none", wheelY: "none", pinchZoom: true, doubleClickZoom: false, minZoomLevel: 1, maxZoomLevel: 40,
-      projection: flat ? am5map.geoNaturalEarth1() : am5map.geoOrthographic(), rotationX: flat ? -12 : HOME.rotX + (quiet ? 0 : INTRO_DEG), rotationY: flat ? 0 : HOME.rotY, animationEasing: am5.ease.inOut(am5.ease.cubic),
-      // The flat map opens on South America: at world scale Brazil's sites sit on top of each other.
-      ...(flat && { homeGeoPoint: { longitude: -54, latitude: -17 }, homeZoomLevel: FLAT_ZOOM }),
+      panX: "rotateX", panY: "rotateY", wheelX: "none", wheelY: "none", pinchZoom: true, doubleClickZoom: false, minZoomLevel: 1, maxZoomLevel: 40,
+      projection: am5map.geoOrthographic(), rotationX: HOME.rotX + (quiet ? 0 : INTRO_DEG), rotationY: HOME.rotY, animationEasing: am5.ease.inOut(am5.ease.cubic),
     }));
     const sea = chart.series.push(am5map.MapPolygonSeries.new(root, {}));
-    sea.mapPolygons.template.setAll({ fillOpacity: flat ? 1 : 0, strokeOpacity: 0, forceInactive: true });
+    sea.mapPolygons.template.setAll({ fillOpacity: 0, strokeOpacity: 0, forceInactive: true });
     sea.data.push({ geometry: am5map.getGeoRectangle(90, 180, -90, -180) });
     const grid = chart.series.push(am5map.GraticuleSeries.new(root, { step: 15 }));
     const land = chart.series.push(am5map.MapPolygonSeries.new(root, { geoJSON: worldLow, exclude: ["AQ"] }));
@@ -111,7 +111,6 @@ export default function Globe({ network, onEnter, pad, flat, dive }: GlobeProps)
     /** Glides back to Brazil and stays there: a globe that never stops turning is hard to read. */
     const settle = (ms: number) => {
       if (flights || over) return;
-      if (flat) return chart.goHome(live.current.still ? 0 : ms);
       const d = live.current.still ? 0 : ms, e = am5.ease.out(am5.ease.cubic), x = nearest(chart.get("rotationX", 0), HOME.rotX);
       stop();
       // Zooming through the centre point also undoes any drift a wheel zoom left behind.
@@ -126,11 +125,7 @@ export default function Globe({ network, onEnter, pad, flat, dive }: GlobeProps)
       const p = chart.get("projection") as unknown as { scale: () => number; translate: () => [number, number] }, [x, y] = p.translate();
       return { cx: x + chart.get("paddingLeft", 0) as number, cy: y + (chart.get("paddingTop", 0) as number), r: p.scale(), rotX: chart.get("rotationX", 0), rotY: chart.get("rotationY", 0) };
     };
-    const at = (s: Sphere, p: LngLat, lift = 0) => {
-      if (!flat) return onSphere(s, p, lift);
-      const q = chart.convert({ longitude: p.lng, latitude: p.lat });
-      return { x: q.x + (chart.get("paddingLeft", 0) as number), y: q.y + (chart.get("paddingTop", 0) as number) - lift * s.r, depth: 1 };
-    };
+    const at = (s: Sphere, p: LngLat, lift = 0) => onSphere(s, p, lift);
     const show = (el: HTMLElement, p: { x: number; y: number; depth: number }) => {
       el.style.transform = `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px)`;
       el.style.opacity = String(Math.max(0, Math.min(1, (p.depth - 0.12) * 6)));
@@ -190,7 +185,7 @@ export default function Globe({ network, onEnter, pad, flat, dive }: GlobeProps)
 
     const frame: Control["frame"] = (p, phone) => {
       const gap = phone ? 16 : 34;
-      chart.setAll({ paddingTop: p.top + (flat ? 20 : gap * 0.8), paddingRight: p.right + gap, paddingBottom: p.bottom + (phone ? 150 : gap * 0.9), paddingLeft: gap });
+      chart.setAll({ paddingTop: p.top + gap * 0.8, paddingRight: p.right + gap, paddingBottom: p.bottom + (phone ? 150 : gap * 0.9), paddingLeft: gap });
     };
     const timers: ReturnType<typeof setTimeout>[] = [];
     const dive = (done: () => void) => {
@@ -198,20 +193,20 @@ export default function Globe({ network, onEnter, pad, flat, dive }: GlobeProps)
       flights = 1; hold();
       // Less to reproject per frame while the camera moves.
       grid.hide(0);
-      const point = { longitude: HEART.lng, latitude: HEART.lat }, x = flat ? undefined : nearest(chart.get("rotationX", 0), -HEART.lng), y = flat ? undefined : -HEART.lat;
-      const near = flat ? chart.get("zoomLevel", 1) < FLAT_ZOOM * 1.4 : Math.abs(chart.get("rotationX", 0) - (x ?? 0)) < 25 && Math.abs(chart.get("rotationY", 0) - (y ?? 0)) < 25 && chart.get("zoomLevel", 1) < 2;
+      const point = { longitude: HEART.lng, latitude: HEART.lat }, x = nearest(chart.get("rotationX", 0), -HEART.lng), y = -HEART.lat;
+      const near = Math.abs(chart.get("rotationX", 0) - x) < 25 && Math.abs(chart.get("rotationY", 0) - y) < 25 && chart.get("zoomLevel", 1) < 2;
       if (near) {
         // Already facing Brazil: one unbroken glide in reads better than a stop halfway.
         chart.set("animationEasing", am5.ease.cubic);
-        chart.zoomToGeoPoint(point, flat ? 14 : 6.5, true, GLIDE_MS, x, y);
+        chart.zoomToGeoPoint(point, 6.5, true, GLIDE_MS, x, y);
         timers.push(setTimeout(done, GLIDE_MS - 140));
         return;
       }
       chart.set("animationEasing", am5.ease.inOut(am5.ease.cubic));
-      chart.zoomToGeoPoint(point, flat ? 2.4 : 1.7, true, APPROACH_MS, x, y);
+      chart.zoomToGeoPoint(point, 1.7, true, APPROACH_MS, x, y);
       timers.push(setTimeout(() => {
         chart.set("animationEasing", am5.ease.cubic);
-        chart.zoomToGeoPoint(point, flat ? 14 : 6.5, true, PLUNGE_MS, x, y);
+        chart.zoomToGeoPoint(point, 6.5, true, PLUNGE_MS, x, y);
       }, APPROACH_MS + 30), setTimeout(done, APPROACH_MS + PLUNGE_MS - 120));
     };
     control.current = { hold, release, dive, paint, restyle, frame };
@@ -222,7 +217,7 @@ export default function Globe({ network, onEnter, pad, flat, dive }: GlobeProps)
       if (flights) return;
       hold(); release();
       const z = Math.max(1, Math.min(4, chart.get("zoomLevel", 1) * Math.exp(-e.deltaY * 0.0016)));
-      if (!flat) chart.set("zoomLevel", z); else { const b = host.getBoundingClientRect(); chart.zoomToPoint({ x: e.clientX - b.left - (chart.get("paddingLeft", 0) as number), y: e.clientY - b.top - (chart.get("paddingTop", 0) as number) }, z, false, 0); }
+      chart.set("zoomLevel", z);
     };
     const move = (e: PointerEvent) => { const b = host.getBoundingClientRect(); act.current.place(e.clientX - b.left, e.clientY - b.top); };
     const edge = box.current!;
@@ -233,12 +228,12 @@ export default function Globe({ network, onEnter, pad, flat, dive }: GlobeProps)
       host.removeEventListener("wheel", wheel); host.removeEventListener("pointerdown", hold); window.removeEventListener("pointerup", release); edge.removeEventListener("pointermove", move);
       root.dispose(); setReady(false);
     };
-  }, [flat]);
+  }, []);
 
-  useEffect(() => { control.current?.restyle(t); }, [t, flat]);
-  useEffect(() => { control.current?.frame(pad, (map.current?.clientWidth ?? 1000) < 768); }, [pad, flat]);
+  useEffect(() => { control.current?.restyle(t); }, [t]);
+  useEffect(() => { control.current?.frame(pad, (map.current?.clientWidth ?? 1000) < 768); }, [pad]);
   // A route's moving dash is only mounted on hover, and a still map draws no frames, so it is placed here.
-  useEffect(() => { control.current?.paint(); }, [network, flat, hover]);
+  useEffect(() => { control.current?.paint(); }, [network, hover]);
 
   const point = (h: Hover | null) => { if (h) control.current?.hold(); else control.current?.release(); setHover(h); };
   const fade = cn("transition-opacity duration-500", ready ? "opacity-100" : "opacity-0");
@@ -247,16 +242,16 @@ export default function Globe({ network, onEnter, pad, flat, dive }: GlobeProps)
   const focused = hover?.kind === "flow" || hover?.kind === "spot";
 
   return <div ref={box} className="absolute inset-0 select-none overflow-hidden" style={{ background: t.dark ? `radial-gradient(90% 80% at 38% 44%, ${mix(t.bg, t.accent, 0.13)}, ${t.bg} 70%)` : `radial-gradient(90% 80% at 38% 44%, ${t.surface}, ${mix(t.bg, t.ocean, 0.5)} 78%)` }}>
-    {t.dark && !flat && <div aria-hidden className="absolute inset-0 opacity-60" style={STARS} />}
-    {!flat && <div aria-hidden className={cn("pointer-events-none absolute inset-0", fade)}><div ref={ball} className="absolute -left-[200px] -top-[200px] size-[400px] rounded-full will-change-transform" style={{
+    {t.dark && <div aria-hidden className="absolute inset-0 opacity-60" style={STARS} />}
+    <div aria-hidden className={cn("pointer-events-none absolute inset-0", fade)}><div ref={ball} className="absolute -left-[200px] -top-[200px] size-[400px] rounded-full will-change-transform" style={{
       background: `radial-gradient(circle at 33% 27%, ${c.lit} 0%, ${c.sea} 44%, ${c.deep} 100%)`,
       boxShadow: t.dark ? `0 0 5px 0.5px ${mix(c.air, "#ffffff", 0.4)}aa, 0 0 26px 5px ${c.air}5c, 0 0 90px 22px ${c.air}2b` : `0 0 3px 0.5px #ffffff, 0 0 26px 7px ${mix(c.air, "#ffffff", 0.5)}80, 0 26px 60px 2px ${mix(t.ocean, t.ink, 0.5)}40`,
-    }} /></div>}
+    }} /></div>
     <div ref={map} aria-hidden className={cn("absolute inset-0 touch-none", fade)} />
-    {!flat && <div aria-hidden className={cn("pointer-events-none absolute inset-0", fade)}><div ref={shade} className="absolute -left-[200px] -top-[200px] size-[400px] rounded-full will-change-transform" style={{
+    <div aria-hidden className={cn("pointer-events-none absolute inset-0", fade)}><div ref={shade} className="absolute -left-[200px] -top-[200px] size-[400px] rounded-full will-change-transform" style={{
       background: t.dark ? "radial-gradient(circle at 32% 26%, rgb(190 215 255 / 0.2) 0%, transparent 38%), radial-gradient(circle at 34% 28%, transparent 42%, rgb(3 7 16 / 0.34) 82%, rgb(2 5 12 / 0.62) 100%)" : "radial-gradient(circle at 32% 26%, rgb(255 255 255 / 0.5) 0%, transparent 40%), radial-gradient(circle at 34% 28%, transparent 48%, rgb(16 58 98 / 0.14) 80%, rgb(12 44 80 / 0.34) 100%)",
       boxShadow: t.dark ? `inset 3px 3px 12px 0 ${mix(t.accent, "#ffffff", 0.4)}70, inset 0 0 3px ${t.accent}aa` : "inset 3px 4px 14px 1px rgb(255 255 255 / 0.85), inset 0 0 2px rgb(255 255 255 / 0.9)",
-    }} /></div>}
+    }} /></div>
 
     <div aria-hidden className={cn("pointer-events-none absolute inset-0 transition-opacity duration-500", (!ready || flying) && "opacity-0")}>
       <div ref={name} className="absolute left-0 top-0 size-0"><span className="absolute -translate-x-1/2 -translate-y-1/2 text-[11px] font-semibold uppercase tracking-[0.32em]" style={{ color: t.dark ? "#ffffffcc" : "#ffffffee", textShadow: `0 1px 2px ${mix(c.brazil, "#000000", 0.45)}` }}>Brazil</span></div>
@@ -332,13 +327,15 @@ function SiteRows({ sp, t }: { sp: Spot; t: Tokens }) {
     <span className="min-w-0 flex-1">{label}{st && <span className="block text-xs text-ink-2">{st.label}</span>}</span>{st && <span className="font-semibold tabular-nums">{st.value}</span>}</li>; })}</ul>;
 }
 
+/** Farms, threshing and warehouse share one spot, so there are no routes to explain while both later stops are off. */
+const ROUTES = stopOn("factory") || stopOn("markets");
 /** What the colours, dashes and widths mean. Each status has its own dash, so it never rests on colour alone. */
 function Legend({ t }: { t: Tokens }) {
   return <div className="mt-3 grid gap-2 border-t border-line pt-3 text-xs text-ink-2 max-md:hidden">
-    <ul aria-label="Route status" className="flex flex-wrap gap-x-4 gap-y-1">{Object.values(FLOW).map((f) => <li key={f.label} className="flex items-center gap-1.5"><svg width="24" height="6" aria-hidden><path d="M1 3H23" stroke={t[f.token]} strokeWidth="3" strokeDasharray={f.dash || undefined} /></svg>{f.label}</li>)}</ul>
-    <ul aria-label="Route kind" className="flex flex-wrap gap-x-4 gap-y-1">
-      <li className="flex items-center gap-1.5"><svg width="24" height="8" aria-hidden><path d="M1 4H23" stroke={t["ink-3"]} strokeWidth="1.6" strokeLinecap="round" /></svg>Leaf</li>
-      <li className="flex items-center gap-1.5"><svg width="24" height="8" aria-hidden><path d="M2 4H22" stroke={t["ink-3"]} strokeWidth="4.5" strokeLinecap="round" /></svg>Product</li>
+    {ROUTES && <ul aria-label="Route status" className="flex flex-wrap gap-x-4 gap-y-1">{Object.values(FLOW).map((f) => <li key={f.label} className="flex items-center gap-1.5"><svg width="24" height="6" aria-hidden><path d="M1 3H23" stroke={t[f.token]} strokeWidth="3" strokeDasharray={f.dash || undefined} /></svg>{f.label}</li>)}</ul>}
+    <ul aria-label={ROUTES ? "Route kind" : "Marks"} className="flex flex-wrap gap-x-4 gap-y-1">
+      {ROUTES && <li className="flex items-center gap-1.5"><svg width="24" height="8" aria-hidden><path d="M1 4H23" stroke={t["ink-3"]} strokeWidth="1.6" strokeLinecap="round" /></svg>Leaf</li>}
+      {stopOn("markets") && <li className="flex items-center gap-1.5"><svg width="24" height="8" aria-hidden><path d="M2 4H22" stroke={t["ink-3"]} strokeWidth="4.5" strokeLinecap="round" /></svg>Product</li>}
       <li className="flex items-center gap-1.5"><span aria-hidden className="size-2.5 rounded-full border-2" style={{ background: t["good-mark"], borderColor: t.surface, boxShadow: `0 0 0 1px ${t.line}` }} />Site, by status</li>
     </ul>
   </div>;

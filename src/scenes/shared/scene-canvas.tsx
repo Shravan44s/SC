@@ -2,7 +2,7 @@
 import { Environment, Lightformer, OrbitControls } from "@react-three/drei";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { Suspense, useEffect, useRef, type ComponentRef, type ReactNode } from "react";
-import { ACESFilmicToneMapping, Color, PerspectiveCamera, Vector3 } from "three";
+import { ACESFilmicToneMapping, Color, PerspectiveCamera, Spherical, Vector3 } from "three";
 import { useTokens } from "@/lib/tokens";
 import { useReducedMotion } from "@/store/prefs";
 import { labelArea } from "./label-area";
@@ -23,41 +23,61 @@ export function useMotion(active: boolean, step: (dt: number, time: number) => v
   useFrame((s, dt) => { if (!on) return; step(Math.min(dt, 0.05), s.clock.elapsedTime); invalidate(); });
 }
 
+/** A camera move: distance, height and bearing around a point, and the point itself. */
+interface Flight { from: Spherical; to: Spherical; fromT: Vector3; toT: Vector3; t: number; time: number; hop: number }
+const _o = new Vector3(), _s = new Spherical();
+const around = (position: Vector3, target: Vector3) => new Spherical().setFromVector3(_o.copy(position).sub(target));
+
 /** Moves the camera to `view` whenever it changes. Users can interrupt by dragging. */
-function CameraRig({ view: wanted, limits, fitAspect, pad, lift }: { view: View; limits: Limits; fitAspect?: number; pad: Pad; lift: number }) {
+function CameraRig({ view: wanted, limits, fitAspect, pad, time }: { view: View; limits: Limits; fitAspect?: number; pad: Pad; time: number }) {
   const controls = useRef<ComponentRef<typeof OrbitControls>>(null);
   const camera = useThree((s) => s.camera);
   const invalidate = useThree((s) => s.invalidate);
   const still = useReducedMotion();
-  const flight = useRef<{ from: Vector3; to: Vector3; fromT: Vector3; toT: Vector3; t: number; time: number; lift: number } | null>(null);
+  const flight = useRef<Flight | null>(null);
   // On a canvas narrower than fitAspect, step back so the same width stays in frame.
   const width = useThree((s) => s.size.width), height = useThree((s) => s.size.height);
   const clearW = Math.max(120, width - pad.right), clearH = Math.max(120, height - pad.bottom - pad.top);
   const back = fitAspect ? Math.min(3.2, Math.max(1, fitAspect / (clearW / clearH)) * (height / clearH)) : 1;
-  // Slide the picture so the subject sits in the middle of the uncovered area.
-  useEffect(() => {
-    if (!(camera instanceof PerspectiveCamera)) return;
-    camera.setViewOffset(width, height, pad.right / 2, (pad.bottom - pad.top) / 2, width, height);
-    labelArea.right = pad.right; labelArea.bottom = pad.bottom; labelArea.top = pad.top;
-    invalidate();
-  }, [camera, width, height, pad.right, pad.bottom, pad.top, invalidate]);
+  // Slide the picture so the subject sits in the middle of the uncovered area. It eases over when a panel changes width, and jumps only when the window does.
+  const slide = useRef({ x: 0, y: 0, w: 0, h: 0 }), slideX = pad.right / 2, slideY = (pad.bottom - pad.top) / 2;
+  useEffect(() => { labelArea.right = pad.right; labelArea.bottom = pad.bottom; labelArea.top = pad.top; invalidate(); }, [pad.right, pad.bottom, pad.top, width, height, invalidate]);
+  useFrame((_, dt) => {
+    const s = slide.current, fresh = s.w !== width || s.h !== height, near = Math.abs(s.x - slideX) + Math.abs(s.y - slideY) < 0.4;
+    if (!(camera instanceof PerspectiveCamera) || (!fresh && near && s.x === slideX && s.y === slideY)) return;
+    const k = fresh || near || still ? 1 : 1 - Math.exp(-5 * Math.min(dt, 0.05));
+    s.x += (slideX - s.x) * k; s.y += (slideY - s.y) * k; if (k === 1) { s.x = slideX; s.y = slideY; } s.w = width; s.h = height;
+    camera.setViewOffset(width, height, s.x, s.y, width, height); invalidate();
+  });
   const [tx, ty, tz] = wanted.target;
   const px = tx + (wanted.position[0] - tx) * back, py = ty + (wanted.position[1] - ty) * back, pz = tz + (wanted.position[2] - tz) * back;
   useEffect(() => {
     const c = controls.current;
     if (!c) return;
-    const to = new Vector3(px, py, pz), toT = new Vector3(tx, ty, tz);
-    if (still) { camera.position.copy(to); c.target.copy(toT); c.update(); } else flight.current = { from: camera.position.clone(), to, fromT: c.target.clone(), toT, t: 0, time: lift ? 2 : 1.5, lift: lift * Math.min(1, camera.position.distanceTo(to) / 120) };
+    const at = new Vector3(px, py, pz), toT = new Vector3(tx, ty, tz);
+    if (still) { camera.position.copy(at); c.target.copy(toT); c.update(); }
+    else {
+      const from = around(camera.position, c.target), to = around(at, toT), far = Math.max(from.radius, to.radius);
+      // Take the short way round.
+      to.theta = from.theta + Math.atan2(Math.sin(to.theta - from.theta), Math.cos(to.theta - from.theta));
+      flight.current = {
+        from, to, fromT: c.target.clone(), toT, t: 0, time,
+        // Between two sites side by side the camera rises on the way. Going in or out is a straight push.
+        hop: Math.min(1.4, Math.max(0, (c.target.distanceTo(toT) / far) * 0.6 - 0.35)),
+      };
+    }
     invalidate();
-  }, [px, py, pz, tx, ty, tz, camera, invalidate, still, lift]);
+  }, [px, py, pz, tx, ty, tz, camera, invalidate, still, time]);
   useFrame((_, dt) => {
     const f = flight.current, c = controls.current;
     if (!f || !c) return;
     f.t = Math.min(1, f.t + Math.min(dt, 0.05) / f.time);
-    const k = f.t * f.t * f.t * (f.t * (f.t * 6 - 15) + 10);
-    camera.position.lerpVectors(f.from, f.to, k);
-    camera.position.y += Math.sin(k * Math.PI) * f.lift;
-    c.target.lerpVectors(f.fromT, f.toT, k);
+    const k = f.t * f.t * f.t * (f.t * (f.t * 6 - 15) + 10), arc = Math.sin(k * Math.PI);
+    // Distance changes by ratio, so the zoom feels even all the way in, and the aim keeps pace with it, so the site grows from where it stands.
+    const r = f.from.radius * (f.to.radius / f.from.radius) ** k, span = f.to.radius - f.from.radius;
+    c.target.lerpVectors(f.fromT, f.toT, Math.abs(span) > f.to.radius * 0.2 ? (r - f.from.radius) / span : k);
+    _s.set(r * (1 + f.hop * arc), f.from.phi + (f.to.phi - f.from.phi) * k, f.from.theta + (f.to.theta - f.from.theta) * k);
+    camera.position.setFromSpherical(_s).add(c.target);
     c.update();
     if (f.t >= 1) flight.current = null;
     invalidate();
@@ -141,7 +161,7 @@ function StillShadows() {
 /**
  * The one canvas every scene uses. Children are plain three.js objects; lights, camera, quality and effects come with it. Import this only from scene files, never from a page.
  */
-export default function SceneCanvas({ children, view, extent = 20, paused = false, limits, fov = 40, onMiss, fitAspect, pad = NO_PAD, lift = 0, light, near = 0.05, start: first }: { children: ReactNode; view: View; extent?: number; limits?: Partial<Limits>; fov?: number; onMiss?: () => void; /** Width to height ratio the view was composed for. */ fitAspect?: number; pad?: Pad; /** Extra height at the middle of a flight, for long hops. */ lift?: number; /** Replaces the studio background and lights. */ light?: ReactNode; near?: number; /** Where the camera begins before it flies to the view. */ start?: Vec3; /** Stop drawing while another view covers this one. */ paused?: boolean }) {
+export default function SceneCanvas({ children, view, extent = 20, paused = false, limits, fov = 40, onMiss, fitAspect, pad = NO_PAD, flight = 1.5, light, near = 0.05, start: first }: { children: ReactNode; view: View; extent?: number; limits?: Partial<Limits>; fov?: number; onMiss?: () => void; /** Width to height ratio the view was composed for. */ fitAspect?: number; pad?: Pad; /** Seconds a camera move takes. */ flight?: number; /** Replaces the studio background and lights. */ light?: ReactNode; near?: number; /** Where the camera begins before it flies to the view. */ start?: Vec3; /** Stop drawing while another view covers this one. */ paused?: boolean }) {
   const tokens = useTokens();
   const start = useQuality((s) => s.start);
   useEffect(() => start(), [start]);
@@ -150,7 +170,7 @@ export default function SceneCanvas({ children, view, extent = 20, paused = fals
     gl={{ antialias: true, powerPreference: "high-performance", toneMapping: ACESFilmicToneMapping }} onPointerMissed={onMiss} style={{ touchAction: "none" }}>
     <QualityBinding /><Governor /><StillShadows />
     {light ?? <><Background color={tokens["scene-bg"]} /><Lighting extent={extent} /></>}
-    <CameraRig view={view} limits={full} fitAspect={fitAspect} pad={pad} lift={lift} />
+    <CameraRig view={view} limits={full} fitAspect={fitAspect} pad={pad} time={flight} />
     <Suspense fallback={null}>{children}</Suspense>
   </Canvas>;
 }

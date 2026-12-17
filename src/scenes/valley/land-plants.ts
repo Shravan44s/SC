@@ -79,9 +79,20 @@ export function farTree(p: Palette) {
   return l.build();
 }
 export function bush(p: Palette) { const r = rng(41), l = new Leaves(); l.blob(r, [0, 0.45, 0], [0.7, 0.45, 0.7], 5, 1.25, blend(p.forest, p.crop, 0.5), "clump", new Vector3(0, 0, 0)); return l.build(); }
-export function tuft(p: Palette) {
-  const l = new Leaves(), c = blend(p.grass, p.grassDry, 0.35);
-  for (const a of [0.2, 1.8]) { const x = Math.cos(a) * 0.4, z = Math.sin(a) * 0.4, n: V3 = [0, 1, 0]; const q = [[-x, 0, -z, 0, 1], [x, 0, z, 1, 1], [x, 0.55, z, 1, 0], [-x, 0.55, -z, 0, 0]] as const; for (const i of [0, 1, 2, 0, 2, 3]) { const v = q[i]!; l.vert(v[0], v[1], v[2], n, c, v[1] ? 2 : 1.2, "tuft", v[3], v[4]); } }
+/** Upright cards of blades crossed at the foot: dark at the root, pale at the tip. */
+function blades(c: Color, half: number, high: number, turns: number[], k: number) {
+  const l = new Leaves(), n: V3 = [0, 1, 0];
+  for (const a of turns) { const x = Math.cos(a) * half, z = Math.sin(a) * half, q = [[-x, 0, -z, 0, 1], [x, 0, z, 1, 1], [x, high, z, 1, 0], [-x, high, -z, 0, 0]] as const; for (const i of [0, 1, 2, 0, 2, 3]) { const v = q[i]!; l.vert(v[0], v[1], v[2], n, c, (v[1] ? 2 : 1.15) * k, "tuft", v[3], v[4]); } }
+  return l;
+}
+export const tuft = (p: Palette) => blades(blend(p.grass, p.grassDry, 0.35), 0.4, 0.55, [0.2, 1.8], 1).build();
+/** A clump of meadow grass, wider than it is tall. */
+export const meadow = (p: Palette) => blades(blend(p.grass, p.cropLight, 0.35), 0.62, 0.62, [0.1, 1.15, 2.2], 1).build();
+export const reed = (p: Palette) => blades(blend(p.cropLight, p.grassDry, 0.4), 0.42, 1.5, [0.3, 1.9], 0.95).build();
+/** A low patch of wild flowers, tinted per copy. */
+export function bloom() {
+  const l = new Leaves(), n: V3 = [0, 1, 0], c = new Color("#ffffff"), s = 0.42, q = [[-s, 0.34, s, 0, 1], [s, 0.34, s, 1, 1], [s, 0.46, -s, 1, 0], [-s, 0.46, -s, 0, 0]] as const;
+  for (const i of [0, 1, 2, 0, 2, 3]) { const v = q[i]!; l.vert(v[0], v[1], v[2], n, c, 1.3, "flower", v[3], v[4]); }
   return l.build();
 }
 

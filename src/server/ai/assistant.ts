@@ -1,5 +1,5 @@
 import "server-only";
-import { ROLE_INFO, can, type Role } from "@/lib/access";
+import { ROLE_INFO, can, isClosed, type Role } from "@/lib/access";
 import type { AssistantAnswer } from "@/lib/contracts";
 import { isConfigured } from "./azure";
 import { searchDocs } from "./docs-search";
@@ -22,6 +22,8 @@ export async function answer(question: string, role: Role): Promise<AssistantAns
     }
   }
   const matches = matchIntents(question), intent = matches[0];
+  if (intent && isClosed(intent.permission))
+    return { ...none, by: "template", answer: `That question is about ${intent.about}, which is switched off for now. I can answer questions about ${listAbout(role)}.` };
   if (intent && !can(role, intent.permission))
     return { ...none, by: "template", answer: `That question is about ${intent.about}, which the ${ROLE_INFO[role].label} role cannot open. I can answer questions about ${listAbout(role)}.` };
   if (intent) {

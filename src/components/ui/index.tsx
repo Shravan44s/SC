@@ -39,7 +39,7 @@ export function Panel({ title, aside, sources, children, className, flush }: { t
   </section>;
 }
 export function Sources({ sources, className }: { sources: Source[]; className?: string }) {
-  return <p className={cn("text-xs text-ink-3", className)}>Source: {sources.map((s) => `${s.system} (${s.detail})`).join("; ")}. Illustrative, not BAT data.</p>;
+  return <details className={cn("text-xs text-ink-3", className)}><summary className="cursor-pointer select-none">Illustrative data, not BAT data · Sources</summary><p className="mt-1">{sources.map((s) => `${s.system} (${s.detail})`).join("; ")}.</p></details>;
 }
 export function Figure({ label, value, detail, status, statusLabel, className }: { label: string; value: ReactNode; detail?: ReactNode; status?: Status; statusLabel?: string; className?: string }) {
   return <div className={cn("min-w-0", className)}>
@@ -56,9 +56,9 @@ export function Select({ label, options, value, onChange, className }: { label: 
     </select></label>;
 }
 export function Segmented<V extends string>({ label, options, value, onChange }: { label: string; options: { value: V; label: string }[]; value: V; onChange: (v: V) => void }) {
-  return <div role="radiogroup" aria-label={label} className="inline-flex rounded-control border border-line bg-surface-2 p-0.5">
+  return <div role="radiogroup" aria-label={label} className="flex w-full gap-1 rounded-full border border-line bg-surface p-1">
     {options.map((o) => <button key={o.value} type="button" role="radio" aria-checked={o.value === value} onClick={() => onChange(o.value)}
-      className={cn("min-h-10 rounded-[7px] px-3 text-sm font-medium text-ink-2 transition-colors md:min-h-8", o.value === value && "bg-surface text-ink shadow-sm")}>{o.label}</button>)}
+      className={cn("min-h-10 flex-1 whitespace-nowrap rounded-full px-3 text-sm font-medium transition-colors md:min-h-8", o.value === value ? "bg-accent text-accent-ink" : "text-ink-2 hover:bg-surface-2 hover:text-ink")}>{o.label}</button>)}
   </div>;
 }
 export function Tabs({ tabs, label, value, onChange }: { label: string; tabs: { id: string; label: string; content: ReactNode }[]; value?: string; onChange?: (v: string) => void }) {

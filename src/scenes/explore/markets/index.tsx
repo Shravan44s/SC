@@ -4,7 +4,7 @@ import { useMemo, useRef, useState, type ReactNode, type RefObject } from "react
 import { Color, type Group } from "three";
 import { can } from "@/lib/access";
 import { useApi } from "@/lib/api";
-import type { ExecutionView } from "@/lib/contracts";
+import type { ShipmentsView } from "@/lib/contracts";
 import { int, month, msticks, pct } from "@/lib/format";
 import { useTokens } from "@/lib/tokens";
 import { statusColor, useFly } from "../kit";
@@ -35,7 +35,7 @@ const slot = (id: string | undefined, prefix: string, count: number) => {
 };
 
 /** Reads a drill path against the data. `depth` is how much of it is valid. */
-function resolve(path: string[], docks: Dock[], d: ExecutionView | undefined) {
+function resolve(path: string[], docks: Dock[], d: ShipmentsView | undefined) {
   const region = docks.find((r) => r.id === path[0]) ?? null;
   const skus: SkuRow[] = region && d ? d.marketSkus.filter((s) => s.market === region.name) : [];
   const max = Math.max(1e-9, ...skus.map((s) => s.plan));
@@ -99,8 +99,8 @@ function Stage({ docks, at, held, go, colorOf }: { docks: Dock[]; at: At; held: 
 
 /** Markets: three regional docks → a region's SKU pallets → a pallet → case → outer → pack → one cigarette. */
 export default function Explorer({ path, go, role, data, pad }: ExploreProps) {
-  const t = useTokens(), allowed = can(role, "execution");
-  const { data: d, error } = useApi<ExecutionView>(allowed ? "/api/execution?days=30" : null);
+  const t = useTokens(), allowed = can(role, "shipments");
+  const { data: d, error } = useApi<ShipmentsView>(allowed ? "/api/shipments?days=30" : null);
   const docks = useMemo<Dock[]>(() => data.sites.filter((s) => s.kind === "market").map((s) => ({ id: s.id, name: s.name, row: d?.markets.find((m) => m.name === s.name) ?? null })), [data.sites, d]);
 
   // Remember the deepest path while you step back up it, so containers fly home rather than vanish.
@@ -117,7 +117,10 @@ export default function Explorer({ path, go, role, data, pad }: ExploreProps) {
 
   // The region's pallets stand in one row. Keep the whole row in sight, with room for the labels at either end, however narrow the free area is.
   const rowOf = (at.region ? at : held).skus.length;
-  const levels: Level[] = (d ? CRUMBS : CRUMBS.slice(0, 1)).map((crumb, i) => ({ crumb, hint: HINTS[i]!, shot: i === 1 && rowOf ? { ...SHOTS[i]!, fit: rowWidth(rowOf) } : SHOTS[i]! }));
+  // Levels you are in are named after what you picked; the ones below keep their generic word.
+  const nth = (word: string, k: number | null) => (k === null ? null : `${word} ${k + 1}`);
+  const named = [null, at.region?.name, at.sku?.name, nth("Case", at.caseN), nth("Outer", at.outerN), nth("Pack", at.packN), nth("Cigarette", at.cigN)];
+  const levels: Level[] = (d ? CRUMBS : CRUMBS.slice(0, 1)).map((crumb, i) => ({ crumb: named[i] ?? crumb, hint: HINTS[i]!, shot: i === 1 && rowOf ? { ...SHOTS[i]!, box: [[-rowWidth(rowOf) / 2, 0, -0.5], [rowWidth(rowOf) / 2, 1.5, 0.5]] as const } : SHOTS[i]! }));
 
   const r = at.region?.id ? docks.find((x) => x.id === at.region!.id)?.row ?? null : null, s = at.sku;
   const shipped = d ? d.markets.reduce((a, m) => a + m.actual, 0) : 0, demand = d ? d.markets.reduce((a, m) => a + m.plan, 0) : 0;
@@ -139,7 +142,8 @@ export default function Explorer({ path, go, role, data, pad }: ExploreProps) {
     else { title = "One cigarette"; cards = [{ label: "SKU", value: s!.name }, { label: "Blend", value: s!.blend.name }, { label: "Stick", value: `${n(at.cigN)} of ${PER.sticks}` }, { label: "Parts", value: "4" }]; subtitle = `Case ${n(at.caseN)} · outer ${n(at.outerN)} · pack ${n(at.packN)}`; }
   }
 
-  return <ExplorerShell eyebrow={eyebrow} title={title} subtitle={subtitle} status={status} cards={cards} pad={pad} levels={levels} depth={depth} onDepth={(k) => go(path.slice(0, k))} floor={8} ring={3.4}>
-    <Stage docks={docks} at={{ ...at, depth }} held={held} go={go} colorOf={colorOf} />
+  return <ExplorerShell eyebrow={eyebrow} title={title} subtitle={subtitle} status={status} cards={cards} pad={pad} levels={levels} depth={depth} onDepth={(k) => go(path.slice(0, k))} floor={8}
+    locked={allowed ? undefined : { role, permission: "shipments", what: "shipment figures" }}>
+    <Stage docks={docks} at={{ ...at, depth }} held={held} go={allowed ? go : () => {}} colorOf={colorOf} />
   </ExplorerShell>;
 }

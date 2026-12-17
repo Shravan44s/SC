@@ -1,5 +1,5 @@
 import { Euler, Quaternion } from "three";
-import { spot, type V3 } from "../kit";
+import { spot, type Shot, type V3 } from "../kit";
 
 /**
  * Packaging structure, fixed: 24 cases a pallet, 50 outers a case, 10 packs an outer, 20 sticks a pack.
@@ -62,12 +62,12 @@ export const PACK_PARK = spot([0, -3, 2.2], [0.08, -0.25, 0], 1.9);
 export const HERO_SPOT = spot([0, 1.9, 2.9], [0, 0, 0], 0.9);
 
 /** One camera per level: Markets, Region, SKU, Case, Outer, Pack, Cigarette. */
-export const SHOTS: { pos: V3; target: V3 }[] = [
-  { pos: [0, 5.6, 12.6], target: [0, 0.9, 0.2] },
+export const SHOTS: Shot[] = [
+  { pos: [0, 5.6, 12.6], target: [0, 0.9, 0.2], box: [[-4.7, 0, -1.6], [4.7, 2.2, 2.4]] },
   { pos: [0, 4.8, 11.8], target: [0, 0.6, 0] },
-  { pos: [5.4, 5, 7.8], target: [0, 0.9, 0] },
-  { pos: [0, 4.6, 7.8], target: [0, 0.6, 0.3] },
-  { pos: [0, 4, 7.4], target: [0, 1.2, 1.3] },
-  { pos: [0.4, 2.9, 7], target: [0, 1.5, 2.2] },
-  { pos: [0, 2.5, 8.2], target: [0, 1.95, 2.9] },
+  { pos: [5.4, 5, 7.8], target: [0, 0.9, 0], box: [[-1.6, 0, -0.9], [1.6, 2.5, 0.9]] },
+  { pos: [0, 4.6, 7.8], target: [0, 0.6, 0.3], box: [[-2.1, 0, -1.6], [2.1, 2.1, 2.5]] },
+  { pos: [0, 4, 7.4], target: [0, 1.2, 1.3], box: [[-1.7, 0.8, 0.5], [1.7, 2.5, 1.9]] },
+  { pos: [0.4, 2.9, 7], target: [0, 1.5, 2.2], box: [[-0.9, 0.5, 1.8], [0.9, 2.7, 2.6]] },
+  { pos: [0, 2.5, 8.2], target: [0, 1.95, 2.9], box: [[-2.3, 1.1, 2.6], [1.9, 3, 3.2]] },
 ];

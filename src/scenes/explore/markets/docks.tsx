@@ -4,7 +4,7 @@ import { useFrame } from "@react-three/fiber";
 import type { RefObject } from "react";
 import type { Group } from "three";
 import type { PlanRow, Status } from "@/lib/contracts";
-import { msticks, pct } from "@/lib/format";
+import { pct } from "@/lib/format";
 import { useTokens } from "@/lib/tokens";
 import { Label } from "@/scenes/shared/label";
 import { Model, type Kit } from "@/scenes/shared/kit";
@@ -73,9 +73,9 @@ export function Docks({ docks, active, onPick, holder }: { docks: Dock[]; active
         <mesh position={[0.7, demand / 2, 0.75]} raycast={() => null}><boxGeometry args={[0.5, demand, 0.5]} /><meshBasicMaterial color={t.ink} transparent opacity={0.05} depthWrite={false} /><Edges color={t.ink} /></mesh>
         <Gauge at={[0.55, 1.45, -0.96]} value={r.attainmentPct} color={color} />
       </>}
-      {active && <Label position={[0, 2.45, 0]} priority={3}>
+      {active && <Label position={[0, 2.45, 0]} priority={3} onPick={() => onPick(d.id)}>
         <p className="font-semibold">{d.name}</p>
-        {r ? <p className="tabular-nums text-ink-2"><Dot status={r.status} />{pct(r.attainmentPct)} · {msticks(r.actual)} of {msticks(r.plan)}</p> : <p className="text-ink-2">No shipment figures for your role</p>}
+        {r && r.status !== "good" && <p className="tabular-nums text-ink-2"><Dot status={r.status} />{pct(r.attainmentPct)}</p>}
       </Label>}
     </group>;
   })}</group>;
@@ -102,8 +102,8 @@ export function Lineup({ skus, held, active, shown, onPick, holder }: {
         <mesh position-y={1.5}><boxGeometry args={[PALLET[0] + 0.2, 3, PALLET[2] + 0.2]} /><meshBasicMaterial transparent opacity={0} depthWrite={false} colorWrite={false} /></mesh>
       </Pick>
       {s.skuId !== held && <Pallet cases={casesFor(s, max)} skip={null} ghost={{ plan: (4 * s.plan) / max, shipped: (4 * s.actual) / max, color }} pickable={false} onPick={() => {}} wrap />}
-      {active && <Label position={[0, 2.6 * (s.plan / max) + 0.9, 0]} priority={2}>
-        <p className="font-semibold">{s.name}</p><p className="tabular-nums text-ink-2"><Dot status={s.status} />{pct(s.attainmentPct)} · {msticks(s.actual)} of {msticks(s.plan)}</p>
+      {active && <Label position={[0, 2.6 * (s.plan / max) + 1.5, 0]} priority={2} onPick={() => onPick(s.skuId)}>
+        <p className="font-semibold">{s.name}</p>{s.status !== "good" && <p className="tabular-nums text-ink-2"><Dot status={s.status} />{pct(s.attainmentPct)}</p>}
       </Label>}
     </group>;
   })}</group>;

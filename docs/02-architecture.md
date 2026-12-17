@@ -21,7 +21,7 @@ flowchart LR
   MOD --> API[API routes + withPermission]
   MOD --> AI[AI layer]
   AI --> API
-  API --> UI[One drill-down view, 3D or 2D]
+  API --> UI[One drill-down view in 3D]
 ```
 
 In the POC every source returns generated data. Nothing connects to a live system.
@@ -112,8 +112,8 @@ The app is a single page. The URL holds how far you have drilled in, so every st
 
 The factory interior is left to the existing Intelligent Factory application.
 
-## 3D and 2D
+## 3D
 
-One canvas stays mounted below the panels. It loads while the user looks at the globe, so entering the valley does not wait. Interiors mount only when opened. Frames are drawn on demand, repeated objects are instanced, and a governor lowers quality when frames are slow. Without WebGL, or by choice, the same places appear on an illustrated 2D map with the same drill-down. Geometry is procedural, so there are no model files to download.
+One canvas stays mounted below the panels. It loads while the user looks at the globe, so entering the valley does not wait. Interiors mount only when opened. Frames are drawn on demand, repeated objects are instanced, and a governor lowers quality when frames are slow. Without WebGL the app says so and the panels still carry every figure. Geometry is procedural, so there are no model files to download.
 
 Panels report the space they cover, and the camera centres its subject in the rest.
