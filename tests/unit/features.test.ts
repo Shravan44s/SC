@@ -1,9 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
-/** The app as it ships for now: factory off. Modules are loaded fresh, because the switch is read once. */
+/** Factory off, markets on. Modules are loaded fresh, because the switch is read once. */
 describe("with the factory switched off", () => {
   beforeAll(async () => {
-    vi.resetModules(); vi.stubEnv("NEXT_PUBLIC_DISABLED_STOPS", undefined);
+    vi.resetModules(); vi.stubEnv("NEXT_PUBLIC_DISABLED_STOPS", "factory");
     // Imported after the reset, so the in-memory database belongs to the fresh modules and .data/ is never opened.
     await (await import("./setup-db")).freshDb();
   });
@@ -40,5 +40,34 @@ describe("with the factory switched off", () => {
     expect((await answer("Are shipments keeping up with demand by market?", "executive")).href).toMatch(/at=markets/);
     expect((await answer("Why is Factory A under plan?", "executive")).answer).toMatch(/switched off for now/);
     expect((await answer("Why is Line 2 waste high?", "executive")).answer).toMatch(/switched off for now/);
+  });
+});
+
+/** The app as it ships for now: factory and markets both off. */
+describe("with no setting, factory and markets are switched off", () => {
+  beforeAll(async () => {
+    vi.resetModules(); vi.stubEnv("NEXT_PUBLIC_DISABLED_STOPS", undefined);
+    await (await import("./setup-db")).freshDb();
+  });
+  afterAll(() => { vi.unstubAllEnvs(); vi.resetModules(); });
+
+  it("ends every journey at the warehouse, with no link past it", async () => {
+    const { STOPS, readWhere } = await import("@/lib/places"), { ROLES, can } = await import("@/lib/access");
+    expect(STOPS).toEqual(["farms", "plant", "warehouse"]);
+    expect(readWhere(new URLSearchParams("at=markets&item=MK-S")).at).toBe("world");
+    for (const r of ROLES) expect(can(r, "shipments")).toBe(false);
+    const { getOverview } = await import("@/server/modules/overview"), { getActions } = await import("@/server/modules/actions");
+    const o = await getOverview("executive"), a = await getActions("executive");
+    expect(o.network.sites.some((s) => s.kind === "market" || s.kind === "factory")).toBe(false);
+    expect(o.network.flows.some((f) => f.kind === "product")).toBe(false);
+    expect(JSON.stringify([o, a])).not.toMatch(/at=(factory|markets)|"at":"(factory|markets)"/);
+    const { getTrack, getTrackItems } = await import("@/server/modules/track");
+    expect((await getTrack("LOT-17"))!.steps.map((s) => s.stage)).toEqual(["Farm", "Buying", "Threshing", "Ageing"]);
+    expect((await getTrackItems()).some((i) => i.kind === "sku" || i.kind === "batch")).toBe(false);
+  });
+  it("says so when a question is about shipments", async () => {
+    const { answer } = await import("@/server/ai/assistant"), r = await answer("Are shipments keeping up with demand by market?", "executive");
+    expect(r.answer).toMatch(/switched off for now/);
+    expect(r.href ?? "").not.toMatch(/at=markets/);
   });
 });

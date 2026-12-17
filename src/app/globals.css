@@ -48,27 +48,66 @@ html { font-size: 100%; }
 body { background: var(--bg); color: var(--ink); font-family: var(--font-sans); -webkit-font-smoothing: antialiased; letter-spacing: -0.006em; }
 h1, h2, h3 { letter-spacing: -0.02em; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* Inside a list that scrolls, an outer ring would be cut off at the sides. */
+[role="option"]:focus-visible, [role="menuitem"]:focus-visible { outline-offset: -2px; }
 button, select, [role="button"] { cursor: pointer; }
 table { font-variant-numeric: tabular-nums; }
+/* One scrollbar everywhere: a slim rounded thumb with no track. Browsers without these parts get their own thin bar in the same colours. */
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+::-webkit-scrollbar-track { margin-block: 6px; }
+::-webkit-scrollbar-thumb { background: var(--line-strong) padding-box; border: 3px solid transparent; border-radius: 99px; min-height: 40px; }
+::-webkit-scrollbar-thumb:hover { background-color: var(--ink-3); border-width: 2px; }
+@supports not selector(::-webkit-scrollbar) { * { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; } }
+/* Short sideways strips (tabs, figures on phones) scroll without a bar. */
+@utility no-bar { scrollbar-width: none; &::-webkit-scrollbar { display: none; } }
+/* Radix hides the bar in its dropdown list; this one stays, so a long list shows there is more. */
+.scroll-list[data-radix-select-viewport] { scrollbar-width: auto !important; overflow-y: auto !important; &::-webkit-scrollbar { display: block !important; } }
 @utility card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-card); }
 @utility glass { background: var(--glass); border: 1px solid var(--glass-line); border-radius: var(--radius-card); box-shadow: var(--shadow); backdrop-filter: blur(16px) saturate(1.4); }
 @keyframes skeleton { 50% { opacity: 0.55; } }
 @keyframes fade-up { from { opacity: 0; transform: translateY(4px); } }
 @utility fade-up { animation: fade-up 0.28s cubic-bezier(0.22, 1, 0.36, 1) both; }
+/* Side panels: in from the edge they belong to, and back out the same way. */
+@keyframes sheet-in { from { opacity: 0; transform: translate(var(--from-x, 2.5rem), var(--from-y, 0)); } }
+@keyframes sheet-out { to { opacity: 0; transform: translate(var(--from-x, 2.5rem), var(--from-y, 0)); } }
+@keyframes veil-out { to { opacity: 0; } }
+.sheet { animation: sheet-in 0.32s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.sheet[data-state="closed"] { animation: sheet-out 0.18s ease-in both; }
+.sheet-veil { animation: fade-in 0.25s ease-out both; }
+.sheet-veil[data-state="closed"] { animation: veil-out 0.18s ease-in both; }
+@media (width < 48rem) { .sheet { --from-x: 0; --from-y: 2.5rem; } }
+@keyframes popup { from { opacity: 0; transform: translateY(-4px) scale(0.98); } }
+@utility popup { animation: popup 0.16s ease-out both; }
 @keyframes fade-in { from { opacity: 0; } }
 @utility fade-in { animation: fade-in 0.6s ease-out both; }
-/* Entering a stop: the valley camera pushes in, and the interior dissolves over it while both keep moving forward. Leaving is the same, quicker. */
+/* Entering a stop: the valley camera pushes in while the hall's own background closes over it, then the interior fades in on that same background, still moving forward. Leaving is the same, quicker. */
+@utility hall { background: radial-gradient(ellipse 70% 60% at 45% 55%, var(--surface), var(--scene-bg)); }
 @keyframes stop-open { from { opacity: 0; } }
-@utility stop-open { animation: stop-open 0.6s cubic-bezier(0.4, 0, 0.2, 1) 0.3s backwards; }
+@utility stop-open { animation: stop-open 0.55s cubic-bezier(0.3, 0, 0.2, 1) backwards; }
 @keyframes stop-close { to { opacity: 0; } }
 @utility stop-close { animation: stop-close 0.4s cubic-bezier(0.4, 0, 0.2, 1) both; }
-/* The loader (components/ui/leaf.tsx). */
+/* The loader (components/ui/leaf.tsx). Transforms and opacity only: those keep running while the 3D scene is being built. */
+.loader-glow { translate: -50% -50%; background: radial-gradient(closest-side, color-mix(in oklab, var(--leaf) 20%, transparent), transparent); animation: loader-glow 4s ease-in-out infinite; }
+@keyframes loader-glow { 50% { opacity: 0.55; transform: scale(1.12); } }
+.loader-drift { opacity: 0; animation: loader-drift 9s linear infinite backwards; }
+@keyframes loader-drift { 0% { opacity: 0; transform: translate3d(0, 10vh, 0) rotate(-20deg); } 15% { opacity: 0.4; } 50% { transform: translate3d(3rem, -48vh, 0) rotate(130deg); } 80% { opacity: 0.25; } 100% { opacity: 0; transform: translate3d(-1rem, -105vh, 0) rotate(300deg); } }
+.loader-ripple { opacity: 0; animation: loader-ripple 3.2s cubic-bezier(0.2, 0.6, 0.35, 1) infinite backwards; }
+@keyframes loader-ripple { 0% { opacity: 0; transform: scale(0.72); } 20% { opacity: 0.45; } 100% { opacity: 0; transform: scale(1.5); } }
+.loader-back { animation: loader-turn 24s linear infinite reverse; }
+.loader-comet { background: conic-gradient(from 0.1turn, transparent 35%, var(--leaf)); mask: radial-gradient(closest-side, transparent calc(100% - 3.5px), #000 calc(100% - 2.5px)); animation: loader-turn 1.9s cubic-bezier(0.5, 0.15, 0.5, 0.85) infinite; }
 @keyframes loader-turn { to { transform: rotate(1turn); } }
-@utility loader-turn { animation: loader-turn 1.5s linear infinite; }
-@keyframes leaf-draw { 0% { stroke-dashoffset: 1; opacity: 1; } 45%, 88% { stroke-dashoffset: 0; opacity: 1; } 100% { stroke-dashoffset: 0; opacity: 0; } }
-@utility leaf-draw { animation: leaf-draw 2.4s cubic-bezier(0.45, 0, 0.25, 1) infinite; }
-@keyframes leaf-fill { 0%, 32% { clip-path: inset(100% 0 0 0); opacity: 1; } 72%, 88% { clip-path: inset(0); opacity: 1; } 100% { clip-path: inset(0); opacity: 0; } }
-@utility leaf-fill { animation: leaf-fill 2.4s cubic-bezier(0.45, 0, 0.25, 1) infinite; }
+.loader-breathe { animation: loader-breathe 3.8s ease-in-out infinite; }
+@keyframes loader-breathe { 50% { transform: translateY(-4px) rotate(-3deg) scale(1.04); } }
+.loader-leaf { mask: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22%3E%3Cpath d=%22M20.5 3.500C11 3 4 8.500 4 16c0 1.300.2 2.500.6 3.600C6.800 14.500 10.500 11 16 8.500c-4.700 3.400-7.900 7.200-9.600 12 .9.300 1.900.5 3 .5 8 0 11.600-7.500 11.100-17.500Z%22/%3E%3C/svg%3E") center / contain no-repeat; }
+.loader-fill { background: linear-gradient(to top, var(--leaf-deep), var(--leaf)); animation: loader-fill 3.8s cubic-bezier(0.45, 0, 0.3, 1) infinite; }
+@keyframes loader-fill { 0% { transform: translateY(105%); } 58%, 88% { transform: none; opacity: 1; } 99% { transform: none; opacity: 0; } 100% { transform: translateY(105%); opacity: 0; } }
+.loader-wave { animation: loader-wave 1.3s linear infinite; }
+@keyframes loader-wave { to { transform: translateX(-50%); } }
+.loader-shine { opacity: 0; background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.65), transparent); animation: loader-shine 3.8s ease-in-out infinite; }
+@keyframes loader-shine { 0%, 56% { opacity: 0; transform: translateX(-3rem) rotate(18deg); } 60% { opacity: 1; } 82%, 100% { opacity: 0; transform: translateX(8rem) rotate(18deg); } }
+/* Leaving: it opens outwards as the valley comes in. */
+.loader-done .loader { transform: scale(1.06); transition: transform 0.5s ease-in; }
 @utility skeleton { background: var(--surface-2); border-radius: 8px; animation: skeleton 1.4s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; } }
 @media (prefers-reduced-transparency: reduce) { :root, [data-theme="dark"] { --glass: var(--surface); } }

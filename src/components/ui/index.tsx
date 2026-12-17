@@ -1,15 +1,18 @@
 "use client";
-import { AlertTriangle, CheckCircle2, CircleDashed, OctagonAlert, X } from "lucide-react";
-import { Dialog as D, Tabs as T } from "radix-ui";
+import { AlertTriangle, Check, CheckCircle2, ChevronDown, CircleDashed, OctagonAlert, X } from "lucide-react";
+import { Dialog as D, Select as S, Tabs as T } from "radix-ui";
 import { useId, useState, type ComponentProps, type ReactNode } from "react";
 import { cn } from "@/lib/cn";
 import type { Source, Status } from "@/lib/contracts";
 
-export function Button({ variant = "secondary", size = "md", className, ...p }: ComponentProps<"button"> & { variant?: "primary" | "secondary" | "ghost"; size?: "sm" | "md" | "icon" }) {
-  return <button type="button" {...p} className={cn(
-    "inline-flex items-center justify-center gap-2 rounded-control font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50",
-    size === "md" && "min-h-11 px-4 text-sm", size === "sm" && "min-h-9 px-3 text-sm max-md:min-h-11", size === "icon" && "size-11",
-    variant === "primary" && "bg-accent text-accent-ink hover:opacity-90", variant === "secondary" && "border border-line bg-surface hover:bg-surface-2", variant === "ghost" && "text-ink-2 hover:bg-surface-2 hover:text-ink", className)} />;
+const VARIANT = {
+  primary: "bg-accent text-accent-ink hover:opacity-90", secondary: "border border-line bg-surface hover:bg-surface-2", ghost: "text-ink-2 hover:bg-surface-2 hover:text-ink",
+  link: "text-accent hover:bg-accent-soft", /** Floating over the 3D view. */ glass: "glass rounded-full text-ink-2 hover:text-ink",
+} as const;
+const SIZE = { md: "min-h-11 px-4 text-sm", sm: "min-h-9 px-3.5 text-sm max-md:min-h-11", icon: "size-11 shrink-0", "icon-sm": "size-9 shrink-0" } as const;
+/** The one button. Every control that does something uses it, so they share one shape, height, hover and focus; list rows and choice cards are not buttons in this sense. */
+export function Button({ variant = "secondary", size = "md", className, ...p }: ComponentProps<"button"> & { variant?: keyof typeof VARIANT; size?: keyof typeof SIZE }) {
+  return <button type="button" {...p} className={cn("inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50", SIZE[size], VARIANT[variant], className)} />;
 }
 
 const STATUS = {
@@ -49,11 +52,24 @@ export function Figure({ label, value, detail, status, statusLabel, className }:
     {detail && <p className="mt-1 text-sm text-ink-2">{detail}</p>}
   </div>;
 }
+/** Items in the top bar: one height, with their words from 960px up and as round icon buttons below it. */
+export const BAR_ITEM = "h-10 min-h-0 shrink-0 px-3 max-md:h-11 max-[959px]:w-10 max-[959px]:px-0 max-md:w-11";
+export const BAR_TEXT = "max-[959px]:hidden";
+/** Shared by the dropdown and the menu in the top bar, so every list that opens looks the same. */
+export const POPUP = "z-[60] rounded-2xl border border-line bg-surface p-1.5 shadow-xl popup";
+export const POPUP_ITEM = "flex min-h-11 cursor-pointer select-none items-center gap-3 rounded-lg px-3 text-sm outline-none data-[highlighted]:bg-surface-2 md:min-h-10";
+/** Radix keeps "" for "nothing chosen", so an empty option travels under this name. */
+const NONE = "__none";
 export function Select({ label, options, value, onChange, className }: { label: string; options: { value: string; label: string }[]; value: string; onChange: (v: string) => void; className?: string }) {
-  return <label className={cn("flex items-center gap-2 text-sm text-ink-2", className)}><span className="whitespace-nowrap">{label}</span>
-    <select value={value} onChange={(e) => onChange(e.target.value)} className="min-h-11 min-w-0 rounded-control border border-line bg-surface px-3 text-ink md:min-h-9">
-      {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-    </select></label>;
+  const id = useId();
+  return <div className={cn("flex items-center gap-2 text-sm text-ink-2", className)}><span id={id} className="whitespace-nowrap">{label}</span>
+    <S.Root value={value || NONE} onValueChange={(v) => onChange(v === NONE ? "" : v)}>
+      <S.Trigger aria-labelledby={id} className="inline-flex min-h-11 min-w-0 flex-1 items-center justify-between gap-2 rounded-full border border-line bg-surface px-4 text-left font-medium text-ink transition-colors hover:bg-surface-2 data-[state=open]:border-accent md:min-h-9">
+        <span className="truncate"><S.Value /></span><S.Icon asChild><ChevronDown className="size-4 shrink-0 text-ink-3" aria-hidden /></S.Icon></S.Trigger>
+      <S.Portal><S.Content position="popper" sideOffset={6} collisionPadding={12} className={cn(POPUP, "max-h-[min(20rem,var(--radix-select-content-available-height))] min-w-[var(--radix-select-trigger-width)] max-w-[calc(100vw-1.5rem)] overflow-hidden")}>
+        <S.Viewport className="scroll-list max-h-[inherit]">{options.map((o) => <S.Item key={o.value} value={o.value || NONE} className={cn(POPUP_ITEM, "justify-between data-[state=checked]:font-semibold")}><S.ItemText>{o.label}</S.ItemText><S.ItemIndicator><Check className="size-4 text-accent" aria-hidden /></S.ItemIndicator></S.Item>)}</S.Viewport>
+      </S.Content></S.Portal>
+    </S.Root></div>;
 }
 export function Segmented<V extends string>({ label, options, value, onChange }: { label: string; options: { value: V; label: string }[]; value: V; onChange: (v: V) => void }) {
   return <div role="radiogroup" aria-label={label} className="flex w-full gap-1 rounded-full border border-line bg-surface p-1">
@@ -64,19 +80,19 @@ export function Segmented<V extends string>({ label, options, value, onChange }:
 export function Tabs({ tabs, label, value, onChange }: { label: string; tabs: { id: string; label: string; content: ReactNode }[]; value?: string; onChange?: (v: string) => void }) {
   const [own, setOwn] = useState(tabs[0]!.id);
   return <T.Root value={value ?? own} onValueChange={onChange ?? setOwn}>
-    <T.List aria-label={label} className="flex gap-1 overflow-x-auto border-b border-line">
+    <T.List aria-label={label} className="no-bar flex gap-1 overflow-x-auto border-b border-line">
       {tabs.map((t) => <T.Trigger key={t.id} value={t.id} className="min-h-11 whitespace-nowrap border-b-2 border-transparent px-3 text-sm font-medium text-ink-2 hover:text-ink data-[state=active]:border-accent data-[state=active]:text-ink">{t.label}</T.Trigger>)}
     </T.List>
     {tabs.map((t) => <T.Content key={t.id} value={t.id} className="pt-4">{t.content}</T.Content>)}
   </T.Root>;
 }
-/** Side panel on wide screens, bottom sheet on phones. */
+/** A card that slides in from the side and floats with the same gap on all four sides; on phones it rises from the bottom. */
 export function Sheet({ open, onOpenChange, title, description, children, wide }: { open: boolean; onOpenChange: (v: boolean) => void; title: string; description?: string; children: ReactNode; wide?: boolean }) {
   return <D.Root open={open} onOpenChange={onOpenChange}><D.Portal>
-    <D.Overlay className="fixed inset-0 z-40 bg-black/40" />
-    <D.Content aria-describedby={undefined} className={cn("fixed z-50 flex flex-col border-line bg-surface shadow-2xl max-md:inset-x-0 max-md:bottom-0 max-md:max-h-[88dvh] max-md:rounded-t-2xl max-md:border-t md:inset-y-0 md:right-0 md:w-full md:border-l", wide ? "md:max-w-2xl" : "md:max-w-md")}>
-      <div className="flex items-start justify-between gap-4 border-b border-line p-4 sm:p-5"><div><D.Title className="text-lg font-semibold">{title}</D.Title>{description && <p className="mt-0.5 text-sm text-ink-2">{description}</p>}</div>
-        <D.Close asChild><Button variant="ghost" size="icon" aria-label="Close" className="-mr-2 -mt-2"><X className="size-5" aria-hidden /></Button></D.Close></div>
+    <D.Overlay className="sheet-veil fixed inset-0 z-40 bg-black/40" />
+    <D.Content aria-describedby={undefined} className={cn("sheet fixed z-50 flex flex-col overflow-hidden rounded-card border border-line bg-surface shadow-2xl outline-none max-md:inset-x-2 max-md:bottom-2 max-md:max-h-[calc(100dvh-1rem)] md:inset-y-3 md:right-3 md:w-[calc(100%-1.5rem)]", wide ? "md:max-w-2xl" : "md:max-w-md")}>
+      <div className="flex shrink-0 items-center justify-between gap-4 border-b border-line py-2.5 pl-4 pr-2.5 sm:pl-5 sm:pr-3"><div><D.Title className="text-lg font-semibold">{title}</D.Title>{description && <p className="mt-0.5 text-sm text-ink-2">{description}</p>}</div>
+        <D.Close asChild><Button variant="ghost" size="icon" aria-label="Close" className="self-start"><X className="size-5" aria-hidden /></Button></D.Close></div>
       <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-5">{children}</div>
     </D.Content></D.Portal></D.Root>;
 }

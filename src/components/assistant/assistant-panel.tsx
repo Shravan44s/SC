@@ -63,7 +63,7 @@ export function AssistantPanel({ open, onOpenChange }: { open: boolean; onOpenCh
   return <Sheet open={open} onOpenChange={onOpenChange} title="Ask about the plan" description="Answers use the data your role can see." wide>
     <div className="flex min-h-full flex-col gap-5">
       {turns.length === 0 && <div><h3 className="text-sm font-medium text-ink-2">Try asking</h3>
-        <ul className="mt-2 grid gap-2">{suggested.map((q) => <li key={q}><button type="button" onClick={() => void ask(q)} className="min-h-11 w-full rounded-control border border-line px-3 py-2 text-left text-sm font-medium hover:bg-surface-2">{q}</button></li>)}</ul></div>}
+        <ul className="mt-2 grid gap-2">{suggested.map((q) => <li key={q}><Button onClick={() => void ask(q)} className="w-full justify-start whitespace-normal py-2 text-left">{q}</Button></li>)}</ul></div>}
       <div role="log" aria-live="polite" aria-label="Conversation" className="grid min-w-0 gap-6">{turns.map((t) => <article key={t.id} className="grid min-w-0 gap-3">
         <p className="w-fit max-w-[90%] justify-self-end break-words rounded-xl bg-accent-soft px-3 py-2"><span className="sr-only">You asked: </span>{t.question}</p>
         {t.result ? <Answer result={t.result} onGo={() => onOpenChange(false)} /> : t.error ? <p className="text-bad">{t.error}</p>
@@ -71,10 +71,10 @@ export function AssistantPanel({ open, onOpenChange }: { open: boolean; onOpenCh
       </article>)}</div>
       <form onSubmit={submit} className="sticky -bottom-4 -mx-4 mt-auto flex items-end gap-2 border-t border-line bg-surface px-4 py-3 sm:-bottom-5 sm:-mx-5 sm:px-5">
         <label className="min-w-0 flex-1"><span className="sr-only">Your question</span>
-          <input value={text} onChange={(e) => setText(e.target.value)} maxLength={MAX_QUESTION} placeholder="Ask about lots, lines, stock or plans" autoComplete="off" className="min-h-11 w-full rounded-control border border-line-strong bg-surface px-3 text-base placeholder:text-ink-3" /></label>
+          <input value={text} onChange={(e) => setText(e.target.value)} maxLength={MAX_QUESTION} placeholder="Ask about lots or plans" autoComplete="off" className="min-h-11 w-full rounded-full border border-line-strong bg-surface px-4 text-base placeholder:text-ink-3" /></label>
         <Button type="submit" variant="primary" size="icon" disabled={busy || text.trim().length < 2} aria-label="Send question"><SendHorizontal className="size-5" aria-hidden /></Button>
+        <div ref={end} className="absolute bottom-0" />
       </form>
-      <div ref={end} />
     </div>
   </Sheet>;
 }

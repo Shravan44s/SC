@@ -1,5 +1,5 @@
 "use client";
-import { ArrowRight, Sparkles } from "lucide-react";
+import { ArrowRight, Waypoints } from "lucide-react";
 import { useState } from "react";
 import { Button, Skeleton, Sources, StatusPill } from "@/components/ui";
 import { can } from "@/lib/access";
@@ -38,6 +38,6 @@ export function AttentionPanel({ overview, go, role }: PanelProps) {
     <Lead>{urgent ? `${urgent} things need a decision` : alerts.length ? "Nothing urgent" : "Nothing needs a decision"}</Lead>
     <ul className="grid gap-2">{(all ? alerts : alerts.slice(0, 3)).map((a) => <AlertRow key={a.id} a={a} go={go} />)}</ul>
     {alerts.length > 3 && <Button size="sm" variant="ghost" onClick={() => setAll(!all)}>{all ? "Show fewer" : `Show ${alerts.length - 3} more`}</Button>}
-    {can(role, "genealogy") && <Button onClick={() => go({ at: "valley", trace: "BX" })}><Sparkles className="size-4" aria-hidden />Trace Blend X back to its farms</Button>}
+    {can(role, "genealogy") && <Button onClick={() => go({ at: "valley", trace: "BX" })}><Waypoints className="size-4" aria-hidden />Trace Blend X back to its farms</Button>}
   </div>;
 }

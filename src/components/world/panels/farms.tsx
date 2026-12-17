@@ -7,6 +7,7 @@ import { dayYear, int, kg, mt, pct } from "@/lib/format";
 import { pathOf, withPath } from "@/lib/places";
 import { useFarms, validPath, WET_AT_BUYING, type Farms } from "@/scenes/explore/farms/data";
 import type { PanelProps } from "../panel";
+import { FarmInfo } from "../farm-info";
 import { Body, Dot, Lead, More, mark, Section, TraceButton } from "./bits";
 
 interface Row { id: string; label: string; kg: number; status: Status; note?: string }
@@ -49,16 +50,10 @@ export function OriginPanel({ role, where, go }: PanelProps) {
     const at = validPath(farms, pathOf(where));
     const c = at[0] ? farms.cluster.get(at[0]) : undefined, f = at[1] ? farms.farmer.get(at[1]) : undefined, b = at[2] ? farms.bale.get(at[2]) : undefined;
     if (b && f) {
-      const down = farms.downstream(b.node.id);
       return <>
         <Trail farms={farms} at={at} set={set} />
-        <Lead sub={b.node.detail}>{b.node.label}: {kg(b.node.kg)} from {f.node.label}</Lead>
-        <Section title="Where this leaf went"><ol className="grid gap-1.5">
-          {(["green", "processed", "blend"] as const).flatMap((k) => down[k].map(({ node, kg: flow }) => <li key={node.id} className="flex items-baseline justify-between gap-3 rounded-lg border border-line bg-surface px-3 py-2 text-sm">
-            <span><span className="text-ink-3">{k === "green" ? "Green lot" : k === "processed" ? "Processed lot" : "Blend"} </span><span className="font-medium">{node.label}</span>{node.offGrade && <StatusPill status="bad">Off-grade</StatusPill>}<span className="block text-xs text-ink-2">{node.detail}</span></span>
-            <span className="shrink-0 tabular-nums text-ink-2">{mt(flow)}</span></li>))}
-          {!down.green.length && <li className="text-sm text-ink-2">Not yet in a lot.</li>}
-        </ol></Section>
+        <Lead sub={b.node.detail?.replace(/\d{4}-\d{2}-\d{2}/, (d) => dayYear(d))}>{b.node.label}: {kg(b.node.kg)} from {f.node.label}</Lead>
+        <FarmInfo farms={farms} at={at} go={set} brief />
         <div><TraceButton onClick={() => follow(b.node.id)}>Follow this leaf</TraceButton></div>
       </>;
     }
@@ -68,6 +63,7 @@ export function OriginPanel({ role, where, go }: PanelProps) {
       <Section title="Leaf by bale card">
         <KgBars rows={f.bales.map((x) => ({ id: x.node.id, label: x.node.label, kg: x.node.kg, status: x.status, note: [x.facts.bought && `bought ${dayYear(x.facts.bought)}`, note(x.status)].filter(Boolean).join(", ") }))} onPick={(id) => set([c.node.id, f.node.id, id])} /><Key />
       </Section>
+      <FarmInfo farms={farms} at={at} go={set} brief />
       <div><TraceButton onClick={() => follow(f.node.id)}>Follow this leaf</TraceButton></div>
     </>;
     if (c) return <>
@@ -76,12 +72,14 @@ export function OriginPanel({ role, where, go }: PanelProps) {
       <Section title="Leaf by farmer">
         <KgBars rows={c.farmers.map((x) => ({ id: x.node.id, label: x.node.label, kg: x.node.kg, status: x.status, note: note(x.status) }))} onPick={(id) => set([c.node.id, id])} /><Key />
       </Section>
+      <FarmInfo farms={farms} at={at} go={set} brief />
       <div><TraceButton onClick={() => follow(c.node.id)}>Follow this leaf</TraceButton></div>
     </>;
     const most = Math.max(...farms.clusters.flatMap((x) => x.farmers.map((y) => y.node.kg)));
     return <>
       <div className="flex items-center gap-4"><svg viewBox="0 0 36 36" className="size-20 shrink-0 -rotate-90" aria-hidden><circle cx="18" cy="18" r="15" fill="none" stroke="var(--line)" strokeWidth="4" /><circle cx="18" cy="18" r="15" fill="none" stroke="var(--leaf)" strokeWidth="4" strokeLinecap="round" pathLength={100} strokeDasharray={`${d.coverage.pct} 100`} /></svg>
         <Lead>{pct(d.coverage.pct)} of the leaf used can be traced to a farm</Lead></div>
+      <FarmInfo farms={farms} at={at} go={set} brief />
       <Section title="Farmers by cluster"><ul className="grid gap-2">{farms.clusters.map((x) => <li key={x.node.id} className="rounded-xl border border-line bg-surface p-3">
         <button type="button" onClick={() => set([x.node.id])} className="flex w-full items-baseline justify-between gap-3 text-left"><span className="font-medium">{x.node.label}</span><span className="text-sm text-ink-2">{mt(x.node.kg)}</span></button>
         <div className="mt-2 flex flex-wrap items-center">{x.farmers.map((y) => <button key={y.node.id} type="button" title={`${y.node.label}, ${mt(y.node.kg)}`} aria-label={`${y.node.label}, ${mt(y.node.kg)}`} onClick={() => set([x.node.id, y.node.id])} className="group grid size-6 place-items-center rounded-full"><span className="rounded-full bg-leaf transition-transform group-hover:scale-125 group-hover:bg-accent" style={{ width: 6 + 13 * Math.sqrt(y.node.kg / most), height: 6 + 13 * Math.sqrt(y.node.kg / most) }} /></button>)}</div></li>)}</ul></Section>

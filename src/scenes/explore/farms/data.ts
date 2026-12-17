@@ -40,7 +40,7 @@ export function buildFarms(g: GenealogyView): Farms {
         const x: Bale = { node: b, facts, lots, status: statusOf(lots.some((l) => l.offGrade), (facts.moisture ?? 0) > WET_AT_BUYING) };
         bale.set(b.id, x);
         return x;
-      });
+      }).sort((a, b) => (a.facts.bought ?? "").localeCompare(b.facts.bought ?? ""));
       const weighed = bales.filter((b) => b.facts.moisture !== null), kg = weighed.reduce((s, b) => s + b.node.kg, 0);
       const moisture = kg > 0 ? weighed.reduce((s, b) => s + b.facts.moisture! * b.node.kg, 0) / kg : null;
       const wet = bales.filter((b) => (b.facts.moisture ?? 0) > WET_AT_BUYING).length, offGrade = bales.some((b) => b.status === "bad");

@@ -1,6 +1,7 @@
 "use client";
 import { useRef, useState, type ReactNode } from "react";
 import type { Group } from "three";
+import { StageInfo } from "@/components/world/stage-info";
 import { can } from "@/lib/access";
 import { useApi } from "@/lib/api";
 import type { JourneyView } from "@/lib/contracts";
@@ -8,9 +9,7 @@ import { day, dec1, int, kg, mt, pct } from "@/lib/format";
 import { STOP_INFO } from "@/lib/places";
 import { useTokens } from "@/lib/tokens";
 import { statusColor } from "../kit";
-import { ProcessView, STOCK_OR_PROCESS } from "../process-view";
 import { ExplorerShell, type Card, type Level } from "../shell";
-import { plantStations } from "../stations";
 import type { ExploreProps } from "../types";
 import { stageId, useLotRows } from "./data";
 import { Backdrop, LotMass, Rack, StageSplit, barStatus } from "./scene";
@@ -59,18 +58,10 @@ export default function Explorer({ path, go, role, data, pad }: ExploreProps) {
   const levels: Level[] = [
     { crumb: "All lots", hint: "Pick a lot's stack to follow its leaf through every stage", shot: { pos: [0, 8.4, 10.4], target: [0, 1.1, -0.3], box: [[-4.3, 0, -3.4], [4.4, 2.4, 1.9]] } },
     { crumb: lotId ?? "Lot", hint: "Pick a stage to see what came out and what was lost", shot: { pos: [0, 3.6, 12.6], target: [0, 2.0, 0], box: [[-(stages?.length ?? 3) * 0.6 - 0.9, 0, -0.6], [(stages?.length ?? 3) * 0.6 + 0.9, 2.7, 0.8]] } },
-    { crumb: picked?.name ?? "Stage", hint: "Kept on the left, lost on the right", shot: { pos: [0.7, 3.4, 10.4], target: [0.1, 1.25, 1.5], box: [[-2.6, 0, 0.8], [2.5, 2.6, 2.7]] } },
+    { crumb: picked?.name ?? "Stage", hint: "What went in, what came out and what was lost", shot: { pos: [0.7, 3.4, 10.4], target: [0.1, 1.25, 1.5], box: [[-2.6, 0, 0.8], [2.5, 2.6, 2.7]] } },
   ];
   const onDepth = (d: number) => go(path.slice(0, d));
   const eyebrow = STOP_INFO.plant.label;
-  const [mode, setMode] = useState("stock");
-  const modes = STOCK_OR_PROCESS(mode, setMode, "Lots");
-
-  if (allowed && mode === "process") {
-    const th = (lotId && view ? view.stages : all.data?.stages)?.find((x) => x.name === "Threshing");
-    return <ProcessView eyebrow={`${eyebrow} · Process`} title={lotId ? `${lotId} through threshing` : "Inside the threshing plant"} modes={modes} pad={pad}
-      stations={th ? plantStations(th) : null} totals={th ? [{ label: "Went in", value: mt(th.inputKg) }, { label: "Packed", value: mt(th.outputKg) }, { label: "Threshing loss", value: pct(th.lossPct) }, { label: "Quality", value: dec1(th.quality) }] : []} />;
-  }
 
   if (!allowed) {
     const site = data.sites.find((s) => s.kind === "plant");
@@ -100,8 +91,8 @@ export default function Explorer({ path, go, role, data, pad }: ExploreProps) {
     if (all.data) aside = <Moisture points={all.data.moisture} />;
   }
 
-  return <ExplorerShell eyebrow={eyebrow} title={title} subtitle={subtitle} cards={cards} aside={aside} levels={levels} depth={depth} onDepth={onDepth} pad={pad} modes={modes}
-    status={picked ? { status: picked.plannedLoss ? "neutral" : "warn", label: picked.plannedLoss ? "Planned loss" : "Not planned" } : undefined}>
+  return <ExplorerShell eyebrow={eyebrow} title={title} subtitle={subtitle} cards={cards} aside={aside} details={picked && lotId && stages ? <StageInfo lot={lotId} stages={stages} stage={picked} onStage={(s) => go([lotId, stageId(s)])} /> : undefined} levels={levels} depth={depth} onDepth={onDepth} pad={pad}
+    status={picked ? { status: picked.plannedLoss ? "neutral" : "warn", label: picked.plannedLoss ? "Planned loss" : "Unplanned loss" } : undefined}>
     <Backdrop depth={depth} data={data} />
     <Rack rows={rows} hidden={row ? row.id : null} depth={depth} rackRef={rackRef} onPick={(id) => go([id])} />
     {row && <LotMass key={row.id} row={row} stages={stages} depth={depth} stage={shownStage} rackRef={rackRef} massRef={massRef} onOpen={() => go([row.id])} color={statusColor(t, barStatus(row, rows))} onPick={(id) => lotId && go([lotId, id])} />}

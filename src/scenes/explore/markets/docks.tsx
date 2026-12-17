@@ -8,6 +8,9 @@ import { pct } from "@/lib/format";
 import { useTokens } from "@/lib/tokens";
 import { Label } from "@/scenes/shared/label";
 import { Model, type Kit } from "@/scenes/shared/kit";
+import type { Mason } from "@/scenes/valley/build-mason";
+import { useBuilt, useSurface } from "@/scenes/valley/build-parts";
+import { boxTruck } from "@/scenes/valley/build-props";
 import { useReducedMotion } from "@/store/prefs";
 import { Bar, Pick, damp, statusColor, type V3 } from "../kit";
 import { LINEUP_GAP, LINEUP_SCALE, MAX_CASES, PALLET, PER } from "./layout";
@@ -26,7 +29,7 @@ export function useSink(ref: RefObject<Group | null>, down: boolean, depth = -6)
 const Dot = ({ status }: { status: Status }) => <span aria-hidden className={`mr-1 inline-block size-2 rounded-full ${status === "bad" ? "bg-bad-mark" : status === "warn" ? "bg-warn-mark" : status === "good" ? "bg-good-mark" : "bg-line-strong"}`} />;
 
 /* ── Dispatch docks ─────────────────────────────────────── */
-/** One dock: loading platform, back wall with two roller doors, canopy, bumpers, a truck at the left door and loads waiting. */
+/** One dock: loading platform, back wall with two roller doors, canopy, bumpers and loads waiting. */
 const drawDock = (k: Kit) => {
   k.box("slab", [2.5, 0.34, 1.3], [0, 0.17, -0.35], 0.03);
   k.box("structure", [2.7, 1.7, 0.16], [0, 0.85, -1.05], 0.02);
@@ -37,10 +40,10 @@ const drawDock = (k: Kit) => {
   }
   k.box("structure", [2.8, 0.06, 0.8], [0, 1.62, -0.66], 0.01);
   for (const x of [-1.32, 1.32]) k.cyl("steel", 0.025, 0.025, 1.6, [x, 0.8, -0.3]);
-  // Truck reversed onto the left door: trailer, cab, wheels.
-  k.box("paper", [0.78, 0.82, 1.6], [-0.55, 0.62, 1.2], 0.04).box("accent", [0.76, 0.6, 0.48], [-0.55, 0.5, 2.28], 0.08).box("glass", [0.62, 0.22, 0.02], [-0.55, 0.62, 2.53], 0);
-  for (const z of [0.8, 1.6, 2.32]) for (const x of [-0.94, -0.16]) k.cyl("dark", 0.13, 0.13, 0.1, [x, 0.13, z], [0, 0, Math.PI / 2], 14);
 };
+/** The delivery truck, reversed onto the left door. */
+const drawTruck = (k: Mason) => { boxTruck(k); };
+const TRUCK = 0.42;
 const drawLoads = (k: Kit) => { for (const [x, z] of [[0.38, -0.62], [0.88, -0.62]] as const) k.box("wood", [0.42, 0.06, 0.34], [x, 0.37, z], 0.01).box("machine", [0.4, 0.34, 0.32], [x, 0.57, z], 0.02); };
 
 /** Attainment dial on the dock wall: the arc is shipped against demand, in the status colour. */
@@ -58,7 +61,7 @@ const DOCK_X = [-3.1, 0, 3.1], DOCK_TURN = [0.22, 0, -0.22];
 
 /** The three regional docks. Each has a bar: the outline is demand, the fill is what shipped, coloured by status. */
 export function Docks({ docks, active, onPick, holder }: { docks: Dock[]; active: boolean; onPick: (id: string) => void; holder: RefObject<Group | null> }) {
-  const t = useTokens(), max = Math.max(1, ...docks.map((d) => d.row?.plan ?? 0)), H = 2;
+  const t = useTokens(), max = Math.max(1, ...docks.map((d) => d.row?.plan ?? 0)), H = 2, truck = useBuilt(drawTruck), solid = useSurface();
   useSink(holder, !active);
   return <group ref={holder}>{docks.map((d, i) => {
     const r = d.row, color = statusColor(t, r?.status ?? "neutral"), demand = r ? (r.plan / max) * H : 0, shipped = r ? (r.actual / max) * H : 0;
@@ -67,6 +70,7 @@ export function Docks({ docks, active, onPick, holder }: { docks: Dock[]; active
         <mesh position={[0, 1, 0.6]}><boxGeometry args={[2.8, 2, 3.6]} /><meshBasicMaterial transparent opacity={0} depthWrite={false} colorWrite={false} /></mesh>
         <Model draw={drawDock} />
         <Model draw={drawLoads} />
+        <mesh geometry={truck} material={solid} position={[-0.55, 0, 1.55]} rotation-y={-Math.PI / 2} scale={TRUCK} castShadow receiveShadow raycast={() => null} />
       </Pick>
       {r && <>
         <Bar at={[0.7, 0, 0.75]} height={active ? shipped : 0} width={0.42} color={color} limit={demand} />

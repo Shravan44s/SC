@@ -6,6 +6,7 @@ import type { JourneyStage, JourneyView } from "@/lib/contracts";
 import { day, dec1, int, kg, pct } from "@/lib/format";
 import { pathOf, withPath } from "@/lib/places";
 import type { PanelProps } from "../panel";
+import { StageInfo } from "../stage-info";
 import { Body, Lead, Section } from "./bits";
 
 /** Same id the 3D explorer puts in the URL for a stage. */
@@ -19,7 +20,6 @@ function StageSplit({ s }: { s: JourneyStage }) {
     <dl className="mt-2 grid grid-cols-3 gap-2 text-sm">
       {[["Went in", kg(s.inputKg)], ["Came out", kg(s.outputKg)], ["Lost", `${kg(s.lossKg)}, ${pct(s.lossPct)}`]].map(([l, v]) => <div key={l}><dt className="text-xs text-ink-2">{l}</dt><dd className="font-medium tabular-nums">{v}</dd></div>)}
     </dl>
-    <p className="mt-2 text-xs text-ink-2">{s.plannedLoss ? "Planned loss" : "Unplanned loss"}. Quality {dec1(s.quality)}.</p>
   </Section>;
 }
 /** Lab moisture over time for the lot shown. */
@@ -52,7 +52,7 @@ export function LossPanel({ where, go }: PanelProps) {
           <p className="text-lg font-semibold tabular-nums">{int(s.remainingPer100)}</p><div aria-hidden className="relative mx-auto mt-1 h-40 w-full max-w-14 overflow-hidden rounded-lg bg-surface-2"><div className="absolute inset-x-0 bottom-0" style={{ height: `${before}%`, background: "repeating-linear-gradient(135deg, var(--bad-mark) 0 2px, transparent 2px 5px)", opacity: s.plannedLoss ? 0.45 : 1 }} /><div className="absolute inset-x-0 bottom-0 bg-leaf" style={{ height: `${s.remainingPer100}%` }} /></div>
           <p className="mt-2 truncate text-xs font-medium" title={s.name}>{{ Manufacturing: "Making" }[s.name as string] ?? s.name}</p><p className="text-xs tabular-nums text-ink-2">−{pct(s.lossPct)}</p>
         </button></li>; })}</ol>
-      {stage && <StageSplit s={stage} />}
+      {stage && <><StageSplit s={stage} /><StageInfo lot={lot} stages={d.stages} stage={stage} onStage={(s) => setPath([lot, idOf(s)])} /></>}
       {lot && d.lot === lot && <MoistureTrend points={d.moisture} />}
       <Section title="Leaf quality score, out of 100"><div aria-hidden><svg viewBox="0 0 100 24" preserveAspectRatio="none" className="h-14 w-full overflow-visible"><polyline vectorEffect="non-scaling-stroke" fill="none" stroke="var(--accent)" strokeWidth="2" strokeLinejoin="round" points={d.stages.map((s, i) => `${((i + 0.5) / d.stages.length) * 100},${24 - ((s.quality - 60) / 40) * 24}`).join(" ")} /></svg></div>
         <ol className="grid gap-2 text-center text-sm font-medium tabular-nums" style={columns(d.stages.length)}>{d.stages.map((s) => <li key={s.seq}><span className="sr-only">{s.name}: </span>{dec1(s.quality)}</li>)}</ol></Section>

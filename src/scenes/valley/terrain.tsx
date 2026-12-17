@@ -1,8 +1,8 @@
 "use client";
 import { stopOn } from "@/lib/features";
 import { useThree } from "@react-three/fiber";
-import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
-import { BufferAttribute, BufferGeometry, CanvasTexture, Color, DoubleSide, Object3D, PlaneGeometry, RepeatWrapping, type InstancedMesh, type WebGLProgramParametersWithUniforms } from "three";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { BufferAttribute, BufferGeometry, CanvasTexture, Color, DoubleSide, MeshLambertMaterial, Object3D, PlaneGeometry, RepeatWrapping, type InstancedMesh, type Material, type WebGLProgramParametersWithUniforms } from "three";
 import { Copies, type Item } from "@/scenes/shared/kit";
 import { useQuality } from "@/scenes/shared/quality";
 import { refreshShadows, useMotion } from "@/scenes/shared/scene-canvas";
@@ -50,15 +50,17 @@ function groundGeometry(p: Palette) {
 /** Where woodland grows, from -1 to 1. */
 const woods = (x: number, z: number) => Math.sin(x * 0.033 + 2) * Math.cos(z * 0.041 + 0.5) * 0.6 + Math.sin(x * 0.011 + z * 0.027) * 0.5 + 0.15;
 
-function Ground() {
+/** The painted ground. Shared with the pieces of land that rise out of it, so the two always match. */
+export function useGroundMaterial() {
   const p = usePalette(), detail = useQuality((s) => s.quality.detail);
-  const geometry = useMemo(() => groundGeometry(p), [p]);
   const map = useMemo(() => paintGround(p, (detail > 0.5 ? 1536 : 768) / MAP[2]), [p, detail]);
   const grain = useMemo(() => groundDetail(), []);
-  useEffect(() => () => geometry.dispose(), [geometry]); useEffect(() => () => map.dispose(), [map]); useEffect(() => () => grain.dispose(), [grain]);
-  const patch = useMemo(() => {
+  useEffect(() => () => map.dispose(), [map]); useEffect(() => () => grain.dispose(), [grain]);
+  const material = useMemo(() => {
     const dry = blend(p.grassDry, p.grass, 0.2);
-    return (s: WebGLProgramParametersWithUniforms) => {
+    const m = new MeshLambertMaterial({ vertexColors: true });
+    m.customProgramCacheKey = () => `land-ground${p.night}`;
+    m.onBeforeCompile = (s: WebGLProgramParametersWithUniforms) => {
       s.uniforms.uMap = { value: map }; s.uniforms.uGrain = { value: grain }; s.uniforms.uDry = { value: dry };
       s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying vec2 vLand;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvLand = position.xz;");
       s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec2 vLand; uniform sampler2D uMap; uniform sampler2D uGrain; uniform vec3 uDry;")
@@ -76,8 +78,15 @@ function Ground() {
           land *= mix(1., .55 + .9 * blade, .35 + green * .4);
           diffuseColor.rgb = land * (.42 + 1.1 * fine) * (.5 + .9 * mid) * (.62 + .66 * wide) * ${p.night ? "1.4" : ".9"};`);
     };
+    return m;
   }, [p, map, grain]);
-  return <mesh geometry={geometry} receiveShadow raycast={() => null}><meshLambertMaterial key={map.uuid} vertexColors onBeforeCompile={patch} customProgramCacheKey={() => `land-ground${p.night}`} /></mesh>;
+  useEffect(() => () => material.dispose(), [material]);
+  return material;
+}
+function Ground({ material }: { material: Material }) {
+  const p = usePalette(), geometry = useMemo(() => groundGeometry(p), [p]);
+  useEffect(() => () => geometry.dispose(), [geometry]);
+  return <mesh geometry={geometry} material={material} receiveShadow raycast={() => null} />;
 }
 
 /* ── Road, bridge, poles, fences and far farms ───────────── */
@@ -236,7 +245,7 @@ const FLEET = [{ count: 4, way: 1, loaded: true }, { count: 2, way: -1, loaded: 
 function Traffic() {
   const p = usePalette();
   const built = useMemo(() => {
-    const trucks = FLEET.map((f) => { const m = new Mass(rng(7), false, true); truck(m, paints(p), f.loaded); return m.build(); });
+    const trucks = FLEET.map((f) => { const m = new Mass(rng(7), false), q = paints(p); truck(m, q, f.loaded, f.loaded ? q.cream : q.blue); return m.build(); });
     const c = document.createElement("canvas"); c.width = c.height = 64; const g = c.getContext("2d")!, l = g.createRadialGradient(32, 32, 8, 32, 32, 32);
     l.addColorStop(0, "rgba(0,0,0,.62)"); l.addColorStop(0.6, "rgba(0,0,0,.4)"); l.addColorStop(1, "rgba(0,0,0,0)"); g.fillStyle = l; g.fillRect(0, 0, 64, 64);
     return { trucks, map: new CanvasTexture(c), shade: new PlaneGeometry(3.4, 8).rotateX(-Math.PI / 2).translate(0.35, 0.05, -0.3) };
@@ -287,7 +296,7 @@ function Trail() {
 }
 
 /** The land between the sites: hills, fields, river, road, trees and traffic. Each part arrives on its own tick. */
-export function Terrain({ trail }: { /** Light the road between the farms and the last stop leaf reaches. */ trail: boolean }) {
+export const Terrain = memo(function Terrain({ trail, ground }: { ground: Material; /** Light the road between the farms and the last stop leaf reaches. */ trail: boolean }) {
   const n = useTicks(5);
-  return <><Ground />{n > 0 && <><River /><Roadside /></>}{n > 1 && <Plants />}{n > 2 && <Crops />}{n > 3 && <Traffic />}{n > 4 && <Meadow />}{trail && <Trail />}</>;
-}
+  return <><Ground material={ground} />{n > 0 && <><River /><Roadside /></>}{n > 1 && <Plants />}{n > 2 && <Crops />}{n > 3 && <Traffic />}{n > 4 && <Meadow />}{trail && <Trail />}</>;
+});

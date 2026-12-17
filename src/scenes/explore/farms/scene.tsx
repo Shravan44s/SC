@@ -1,41 +1,48 @@
 "use client";
 import { useFrame } from "@react-three/fiber";
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
-import { BoxGeometry, Color, RingGeometry, type BufferGeometry, type Group } from "three";
-import type { GraphNode, NetworkSite, Status } from "@/lib/contracts";
-import { int, pct } from "@/lib/format";
+import { BoxGeometry, Color, DoubleSide, RingGeometry, Shape, ShapeGeometry, type BufferGeometry, type Group } from "three";
+import { cn } from "@/lib/cn";
+import type { NetworkSite, Status } from "@/lib/contracts";
+import { day, int, kg, mt, pct } from "@/lib/format";
 import { useTokens } from "@/lib/tokens";
 import { Label } from "@/scenes/shared/label";
-import { Copies, finish, type Item } from "@/scenes/shared/kit";
+import { Copies, FloorText, finish, type Item } from "@/scenes/shared/kit";
 import { paints } from "@/scenes/valley/land-farm";
 import { LeafMaterial, MassMaterial } from "@/scenes/valley/land-material";
 import { hangingHand, tobacco } from "@/scenes/valley/land-plants";
 import { usePalette, type Palette } from "@/scenes/valley/palette";
 import { useReducedMotion } from "@/store/prefs";
-import { Bar, Pick, damp, spot, statusColor, useFly, type V3 } from "../kit";
+import { Pick, damp, spot, statusColor, useFly, type V3 } from "../kit";
 import { WET_AT_BUYING, type Bale, type Cluster, type Farmer, type Farms } from "./data";
-import { HOLDING, HOLDING_PLANTS, STACK, YARD, YARD_FIELD, YARD_ROWS, baleStack, carton, drum, holding, lotCrate, stackLayers, station, yard } from "./models";
+import { Lane, route } from "./lanes";
+import { HOLDING, HOLDING_BALES, HOLDING_PLANTS, STACK, STEP_SCALE, YARD, YARD_FIELD, YARD_ROWS, ageingBay, baleStack, blendDrums, greenLot, holding, holdingBale, mill, stackLayers, station, stepBase, yard } from "./models";
 
 /* ── Layout, in podium units ── */
-const CLUSTER_SLOTS: V3[] = [[-3.4, 0, 0.6], [0, 0, -0.6], [3.4, 0, 0.6]];
-const CLUSTER_PODIUM = spot([0, 0, -2.7], [0, 0, 0], 0.95);
+const CLUSTER_SLOTS: V3[] = [[-3.75, 0, 1], [0, 0, 1], [3.75, 0, 1]];
+const CLUSTER_PODIUM = spot([0, 0, -2.6], [0, 0, 0], 0.95);
 const CLUSTER_PARKS = CLUSTER_SLOTS.map(([x, , z]) => spot([x, -5, z]));
 const SKINS = ["brick", "timber", "lime"] as const;
 const PLOT = { w: YARD.w * YARD.scale, d: YARD.d * YARD.scale };
+/** Every cluster's lane to the buying station at the back, and the one lane on to threshing. */
+const STATION_AT: V3 = [0, 0, -2.65], STATION_SCALE = 0.2;
+const LANES_IN = [route([[-1.6, 0, 1.9], [-1.6, 0, 0], [-1.25, 0, -1.15], [-0.5, 0, -1.8]]), route([[0, 0, -0.02], [0, 0, -0.9], [0, 0, -1.8]]), route([[2.15, 0, 1.9], [2.15, 0, 0], [1.6, 0, -1.15], [0.5, 0, -1.8]])];
+const LANE_OUT = route([[1.25, 0, -2.5], [2.8, 0, -2.35], [4.3, 0, -2.55], [5.8, 0, -3.1]]);
+/** A pile by each cluster: one bale for this much leaf. */
+const KG_PILE = 10_000, PILE_SCALE = 0.24;
 /** Farmers sit in a grid in front of their cluster: 8 across, 5 deep. */
-const GRID_AT: V3 = [0, 0, 0.75], COLS = 8;
-const farmerSlot = (i: number): V3 => [((i % COLS) - (COLS - 1) / 2) * 0.6, 0, (Math.floor(i / COLS) - 2) * 0.55];
-const FARMER_PODIUM = spot([-1.8, 0, 0.3], [0, 0.45, 0], 2.7), FARMER_PARK = spot([-1.8, -6, 0.3], [0, 0.45, 0], 2.7);
-/** The farmer's leaf bar stands at the back corner of the patch. */
-const FARMER_BAR: V3 = [0.16, 0.02, -0.13];
-const ROW_AT: V3 = [1.3, 0, 0.6];
-const stackSlot = (i: number, n: number): V3 => [(i - (n - 1) / 2) * 0.9, 0, 0];
-/* One bale: its pallet at the back left, the open bale in front, and behind it one row with every lot the leaf went into. */
-const STACK_PODIUM = spot([-3.4, 0, -1.2], [0, 0.35, 0], 1.2);
-const OPEN_PODIUM = spot([0.1, 0.12, 1.0], [0, 0, 0], 1.5);
-/** Where the leaf went: green lots, processed lots, blends, side by side in one row so nothing stands in front of anything else. */
-const CHAIN_STEP = 1.65, CHAIN_Z = -2.5, CHAIN_MID = 0.95;
-const chainX = (i: number, n: number) => CHAIN_MID + (i - (n - 1) / 2) * CHAIN_STEP;
+const GRID_AT: V3 = [0, 0, 0.95], COLS = 8;
+const farmerSlot = (i: number): V3 => [((i % COLS) - (COLS - 1) / 2) * 0.76, 0, (Math.floor(i / COLS) - 2) * 0.66];
+const LANE_GRID = route([[-3.4, 0, -1.98], [0, 0, -1.98], [2.4, 0, -1.98], [3.9, 0, -2.1]]);
+const FARMER_PODIUM = spot([-2.45, 0, 0.35], [0, 0.4, 0], 2.7), FARMER_PARK = spot([-2.45, -6, 0.35], [0, 0.4, 0], 2.7);
+const ROW_AT: V3 = [1.05, 0, 0.35], STACK_STEP = 0.98;
+const stackSlot = (i: number, n: number): V3 => [(i - (n - 1) / 2) * STACK_STEP, 0, 0];
+const LANE_SOLD = route([[-2.3, 0, 1.5], [-0.6, 0, 1.42], [1.6, 0, 1.42], [3.9, 0, 1.36]]);
+/* One bale: its delivery at the front left, the open bale beside it, and behind them every step the leaf takes, in order. */
+const STACK_PODIUM = spot([-2.95, 0, 1.15], [0, 0.35, 0], 0.8);
+const OPEN_PODIUM = spot([-0.1, 0.12, 0.95], [0, 0, 0], 1.45);
+const STEP_GAP = 1.62, STEP_Z = -2.3;
+const stepX = (i: number, n: number) => (i - (n - 1) / 2) * STEP_GAP;
 /** Moisture dials read from 10 to 20%, so the wet line sits at the top. */
 const DIAL = [10, 20] as const;
 
@@ -64,12 +71,18 @@ function Grow({ on, at = [0, 0, 0], children }: { on: boolean; at?: V3; children
 }
 
 /** Shapes every level shares, made once per theme. */
-interface Kit { plant: BufferGeometry; hand: BufferGeometry; bar: BufferGeometry; p: Palette }
+interface Kit { plant: BufferGeometry; hand: BufferGeometry; holding: BufferGeometry; bale: BufferGeometry; p: Palette }
 function useKit(): Kit {
   const p = usePalette();
-  const plant = useMemo(() => tobacco(p, true, false), [p]), hand = useMemo(() => hangingHand(p), [p]), bar = useMemo(() => new BoxGeometry(0.08, 1, 0.08).translate(0, 0.5, 0), []);
-  useDispose(plant); useDispose(hand); useDispose(bar);
-  return { plant, hand, bar, p };
+  const geo = useMemo(() => ({ plant: tobacco(p, true, false), hand: hangingHand(p), holding: holding(p), bale: holdingBale(p) }), [p]);
+  useEffect(() => () => Object.values(geo).forEach((g) => g.dispose()), [geo]);
+  return useMemo(() => ({ ...geo, p }), [geo, p]);
+}
+/** The moisture line of a label: the figure, a small bar from 10 to 20%, and the wet mark at 15%. */
+function Damp({ value, wet }: { value: number; wet: boolean }) {
+  const at = (v: number) => `${Math.min(100, Math.max(3, ((v - DIAL[0]) / (DIAL[1] - DIAL[0])) * 100))}%`;
+  return <span className="mt-1 flex items-center gap-1.5"><span className="relative h-1.5 w-14 rounded-full bg-line max-md:hidden"><span className={cn("block h-full rounded-full", wet ? "bg-warn-mark" : "bg-good-mark")} style={{ width: at(value) }} /><span className="absolute -inset-y-0.5 w-px bg-ink" style={{ left: at(WET_AT_BUYING) }} /></span>
+    <span className={cn("tabular-nums", wet ? "font-medium text-warn" : "text-ink-2")}>{pct(value)} {value > WET_AT_BUYING ? "wet" : "moisture"}</span></span>;
 }
 
 /** A half dial standing up: the arc fills with the value, the tick marks the wet line, the colour is the status. */
@@ -93,12 +106,12 @@ function Gauge({ value, status, size = 0.32 }: { value: number; status: Status; 
 }
 /** A thin outline on the floor around a plot, in its status colour. */
 function Frame({ w, d, color }: { w: number; d: number; color: string }) {
-  return <group position-y={0.004}>{([[0, d / 2, w, 0.05], [0, -d / 2, w, 0.05], [w / 2, 0, 0.05, d], [-w / 2, 0, 0.05, d]] as const).map(([x, z, a, b], i) =>
+  return <group position-y={0.004}>{([[0, d / 2, w, 0.035], [0, -d / 2, w, 0.035], [w / 2, 0, 0.035, d], [-w / 2, 0, 0.035, d]] as const).map(([x, z, a, b], i) =>
     <mesh key={i} position={[x, 0, z]} raycast={() => null}><boxGeometry args={[a, 0.01, b]} /><meshBasicMaterial color={color} toneMapped={false} /></mesh>)}</group>;
 }
 
-/* ── Level 0: each cluster as a yard: field, curing barn, farmhouse; a bar of leaf bought and a moisture dial beside it ── */
-function ClusterPlot({ c, site, i, depth, focused, max, field, kit, onPick }: { c: Cluster | null; site: NetworkSite; i: number; depth: number; focused: boolean; max: number; field: RefObject<Group | null>; kit: Kit; onPick: () => void }) {
+/* ── Level 0: each cluster as a yard: field, curing barn, farmhouse, and the leaf it sold piled beside it, one bale for 10 MT ── */
+function ClusterPlot({ c, site, i, depth, focused, field, kit, onPick }: { c: Cluster | null; site: NetworkSite; i: number; depth: number; focused: boolean; field: RefObject<Group | null>; kit: Kit; onPick: () => void }) {
   const t = useTokens(), ref = useRef<Group>(null);
   useFly(ref, { parent: field, slot: CLUSTER_SLOTS[i]!, focused: depth >= 1 && focused, podium: CLUSTER_PODIUM, parked: depth >= 2 || (depth >= 1 && !focused), park: CLUSTER_PARKS[i], spawn: i });
   const geo = useMemo(() => yard(kit.p, SKINS[i % 3]!, 11 + i), [kit.p, i]);
@@ -109,7 +122,11 @@ function ClusterPlot({ c, site, i, depth, focused, max, field, kit, onPick }: { 
     return out;
   }, [i]);
   const stat = (l: string) => site.stats.find((s) => s.label === l)?.value, moisture = Number.parseFloat(stat("Moisture at buying") ?? "");
-  const h = c ? 0.3 + 1.9 * (c.node.kg / max) : 1, color = statusColor(t, site.status);
+  // Roles without farm records still get the site's own total, in MT.
+  const bought = c ? c.node.kg : (Number.parseFloat(stat("Leaf bought") ?? "") || 0) * 1000, bales = Math.max(1, Math.round(bought / KG_PILE));
+  const pile = useMemo(() => baleStack(kit.p, bales, 60 + i), [kit.p, bales, i]);
+  useDispose(pile);
+  const color = statusColor(t, site.status), wet = site.status !== "good";
   return <group ref={ref}>
     <Pick size={[PLOT.w, 1.4, PLOT.d]} onPick={onPick} disabled={depth !== 0 || !c}>
       <group scale={YARD.scale}>
@@ -118,77 +135,102 @@ function ClusterPlot({ c, site, i, depth, focused, max, field, kit, onPick }: { 
       </group>
     </Pick>
     <Frame w={PLOT.w + 0.1} d={PLOT.d + 0.1} color={color} />
-    <Bar at={[PLOT.w / 2 + 0.3, 0, 0.45]} height={h} width={0.3} color={color} />
-    {Number.isFinite(moisture) && <group position={[PLOT.w / 2 + 0.3, 0, -0.5]}><Gauge value={moisture} status={site.status} /></group>}
-    {depth === 0 && <Label position={[0, 2.6, 0]} priority={2}>
-      <p className="font-medium">{site.name}</p>
-      {site.status !== "good" && <p className="font-medium text-warn">Wet leaf{Number.isFinite(moisture) && <> · {pct(moisture)}</>}</p>}
+    <mesh geometry={pile} position={[PLOT.w / 2 + 0.36, 0, 0.35]} scale={PILE_SCALE} castShadow receiveShadow raycast={() => null}><MassMaterial /></mesh>
+    {depth === 0 && <Label position={[0, 0.1, PLOT.d / 2 + 0.55]} priority={4} onPick={c ? onPick : undefined}>
+      {/* Phones have room for the cluster's number only; its town is in the panel. */}
+      <p className="font-semibold">{site.name.split(", ")[0]}{site.name.includes(", ") && <span className="max-md:hidden">, {site.name.split(", ").slice(1).join(", ")}</span>}</p>
+      <p className="tabular-nums text-ink-2 max-md:hidden">{mt(bought)} sold{c && <> · {int(c.farmers.length)} farmers</>}</p>
+      {Number.isFinite(moisture) && <Damp value={moisture} wet={wet} />}
     </Label>}
   </group>;
 }
-/** The station the clusters sell through, at the back of the first shot. */
-function Station({ depth, kit }: { depth: number; kit: Kit }) {
+/** The station all clusters sell through, and the lanes to it. Sinks away once you pick a cluster. */
+function Buying({ depth, kit, total }: { depth: number; kit: Kit; total: number }) {
   const ref = useRef<Group>(null), geo = useMemo(() => station(kit.p), [kit.p]);
   useDispose(geo);
-  useRise(ref, depth === 0, [0, 0, -3.3]);
-  return <group ref={ref}><mesh geometry={geo} scale={YARD.scale} castShadow receiveShadow raycast={() => null}><MassMaterial /></mesh></group>;
+  useRise(ref, depth === 0, [0, 0, 0], -3);
+  return <group ref={ref}>
+    <mesh geometry={geo} position={[...STATION_AT]} scale={STATION_SCALE} castShadow receiveShadow raycast={() => null}><MassMaterial /></mesh>
+    {LANES_IN.map((c, i) => <Lane key={i} curve={c} />)}
+    <Lane curve={LANE_OUT} width={0.42} />
+    {depth === 0 && <>
+      <Label position={[STATION_AT[0], 1.35, STATION_AT[2]]} priority={3}><p className="font-semibold">Buying station</p>{total > 0 && <p className="tabular-nums text-ink-2 max-md:hidden">{mt(total)} weighed and graded</p>}</Label>
+      <Label position={[4.9, 0.75, -2.75]} priority={1}><p className="font-medium text-ink-2">To threshing</p></Label>
+    </>}
+  </group>;
 }
 
-/* ── Level 1: the cluster's farmers, one smallholding each. Bar is leaf sold; colour is off-grade or wet ── */
-const farmerHeight = (f: Farmer, most: number) => 0.1 + 0.45 * (f.node.kg / most);
+/* ── Level 1: the cluster's farmers, one smallholding each. Bales beside the shed are leaf sold, about 1 MT each; a flag marks wet or off-grade leaf ── */
+const balesOf = (f: Farmer) => Math.min(HOLDING_BALES.length, Math.max(1, Math.round(f.node.kg / 1000)));
+/** A holding's plants and bales, placed for a holding at `at` with everything scaled by `k`. */
+function stock(f: Farmer, i: number, at: V3, k: number, plants: Item[], bales: Item[]) {
+  HOLDING_PLANTS.forEach(([x, y, z], j) => plants.push({ pos: [at[0] + x * k, at[1] + y * k, at[2] + z * k], rot: [0, i + j * 2.1, 0], scale: [k * 0.8, k * 0.95, k * 0.8] }));
+  HOLDING_BALES.slice(0, balesOf(f)).forEach(([x, y, z], j) => bales.push({ pos: [at[0] + x * k, at[1] + y * k, at[2] + z * k], rot: [0, ((i + j) % 5) * 0.03, 0], scale: [k * 0.82, k * 0.82, k * 0.82] }));
+}
+const pennant = () => { const s = new Shape(); s.moveTo(0, 0); s.lineTo(0.15, -0.05); s.lineTo(0, -0.1); s.closePath(); return new ShapeGeometry(s); };
 function FarmerGrid({ c, depth, grid, hidden, kit, onPick }: { c: Cluster; depth: number; grid: RefObject<Group | null>; hidden: string | null; kit: Kit; onPick: (id: string) => void }) {
   const t = useTokens(), [over, setOver] = useState<number | null>(null);
   useRise(grid, depth === 1, GRID_AT);
-  const geo = useMemo(() => holding(kit.p), [kit.p]);
-  useDispose(geo);
-  const most = Math.max(...c.farmers.map((f) => f.node.kg)), live = depth === 1, hot = live ? over : null;
-  const { lots, plants, bars } = useMemo(() => {
-    const lots: Item[] = [], plants: Item[] = [], bars: Item[] = [];
+  const geo = useMemo(() => ({ plate: new BoxGeometry(HOLDING.w * HOLDING.scale + 0.05, 0.014, HOLDING.d * HOLDING.scale + 0.05), pole: new BoxGeometry(0.012, 0.36, 0.012).translate(0, 0.18, 0), flag: pennant().translate(0.006, 0.35, 0) }), []);
+  useEffect(() => () => Object.values(geo).forEach((g) => g.dispose()), [geo]);
+  const live = depth === 1, hot = live ? over : null;
+  const { lots, plants, bales, plates, poles, flags } = useMemo(() => {
+    const lots: Item[] = [], plants: Item[] = [], bales: Item[] = [], plates: Item[] = [], poles: Item[] = [], flags: Item[] = [];
     c.farmers.forEach((f, i) => {
       // The picked farmer is flying on its own, so its copy here shrinks to nothing; the hovered one lifts a little.
-      const [x, , z] = farmerSlot(i), s = f.node.id === hidden ? 0.0001 : i === hot ? 1.1 : 1, y = i === hot ? 0.04 : 0, k = HOLDING.scale * s;
-      lots.push({ pos: [x, y, z], scale: [k, k, k] });
-      HOLDING_PLANTS.forEach(([px, py, pz], j) => plants.push({ pos: [x + px * k, y + py * k, z + pz * k], rot: [0, i + j * 2.1, 0], scale: [k * 0.85, k * (0.75 + (f.node.kg / most) * 0.35), k * 0.85] }));
-      bars.push({ pos: [x + FARMER_BAR[0] * s, y + FARMER_BAR[1], z + FARMER_BAR[2] * s], scale: [s, farmerHeight(f, most) * s, s], color: new Color(statusColor(t, f.status)) });
+      const [x, , z] = farmerSlot(i), s = f.node.id === hidden ? 0.0001 : i === hot ? 1.12 : 1, at: V3 = [x, i === hot ? 0.05 : 0.01, z], k = HOLDING.scale * s, color = new Color(statusColor(t, f.status));
+      lots.push({ pos: at, scale: [k, k, k] });
+      stock(f, i, at, k, plants, bales);
+      plates.push({ pos: [x, 0.006, z], scale: [s, 1, s], color });
+      if (f.status !== "good") { const p: V3 = [x + 0.25 * s, at[1], z + 0.2 * s]; poles.push({ pos: p, scale: [s, s, s] }); flags.push({ pos: p, scale: [s, s, s], color }); }
     });
-    return { lots, plants, bars };
-  }, [c, t, hidden, most, hot]);
+    return { lots, plants, bales, plates, poles, flags };
+  }, [c, t, hidden, hot]);
+  const top = useMemo(() => c.farmers.map((f, i) => ({ f, i })).sort((a, b) => b.f.node.kg - a.f.node.kg).slice(0, 2), [c]);
   const pick = live ? (i: number) => onPick(c.farmers[i]!.node.id) : undefined, hover = live ? setOver : undefined;
   const f = hot !== null ? c.farmers[hot] : undefined;
   return <group ref={grid}>
-    <Copies items={lots} geometry={geo} onPick={pick} onOver={hover} onOut={() => setOver(null)}><MassMaterial /></Copies>
+    <Copies items={plates} geometry={geo.plate} onPick={pick} onOver={hover} onOut={() => setOver(null)} castShadow={false}><meshBasicMaterial toneMapped={false} /></Copies>
+    <Copies items={lots} geometry={kit.holding} onPick={pick} onOver={hover} onOut={() => setOver(null)}><MassMaterial /></Copies>
     <Copies items={plants} geometry={kit.plant} castShadow={false}><LeafMaterial cut={0.45} /></Copies>
-    <Copies items={bars} geometry={kit.bar} onPick={pick} onOver={hover} onOut={() => setOver(null)}><meshStandardMaterial color="#ffffff" roughness={0.5} /></Copies>
-    {f && <Label position={[farmerSlot(hot!)[0], farmerHeight(f, most) + 0.35, farmerSlot(hot!)[2]]} priority={5}>
-      <p className="font-medium">{f.node.label}</p>
-      {f.offGrade && <p className="font-medium text-bad">Leaf in an off-grade lot</p>}
-      {!f.offGrade && f.wet > 0 && <p className="font-medium text-warn">{int(f.wet)} wet bale {f.wet === 1 ? "card" : "cards"}</p>}
+    <Copies items={bales} geometry={kit.bale}><MassMaterial /></Copies>
+    <Copies items={poles} geometry={geo.pole} castShadow={false}><meshStandardMaterial color={t["ink-2"]} /></Copies>
+    <Copies items={flags} geometry={geo.flag} castShadow={false}><meshBasicMaterial side={DoubleSide} toneMapped={false} /></Copies>
+    {live && top.map(({ f: x, i }, rank) => i !== hot && <Label key={x.node.id} position={[farmerSlot(i)[0], 0.62, farmerSlot(i)[2]]} priority={2 - rank} onPick={() => onPick(x.node.id)}><p className="font-medium">{x.node.label}</p><p className="tabular-nums text-ink-2">{rank ? "Second" : "Sold the most"}, {mt(x.node.kg)}</p></Label>)}
+    {f && <Label position={[farmerSlot(hot!)[0], 0.72, farmerSlot(hot!)[2]]} priority={5}>
+      <p className="font-semibold">{f.node.label}</p>
+      <p className="tabular-nums text-ink-2">{mt(f.node.kg)} sold in {int(f.bales.length)} {f.bales.length === 1 ? "delivery" : "deliveries"}</p>
+      {f.moisture !== null && <Damp value={f.moisture} wet={f.wet > 0} />}
+      {f.offGrade && <p className="mt-1 font-medium text-bad">Leaf in an off-grade lot</p>}
+      {f.wet > 0 && <p className="mt-1 font-medium text-warn">{int(f.wet)} of {int(f.bales.length)} came in wet</p>}
     </Label>}
   </group>;
 }
+/** The lane the cluster's leaf leaves by. */
+function GridLane({ depth }: { depth: number }) {
+  const ref = useRef<Group>(null);
+  useRise(ref, depth === 1, [0, 0, 0.62], -3);
+  return <group ref={ref}><Lane curve={LANE_GRID} />{depth === 1 && <Label position={[3.6, 0.35, -2.1]} priority={1}><p className="font-medium text-ink-2">To the buying station</p></Label>}</group>;
+}
 
-/** The picked farmer, flying from its grid slot to the podium, where a moisture dial grows beside the leaf bar. */
+/** The picked farmer, flying from its grid slot to the podium. */
 function FlyingFarmer({ c, f, depth, grid, kit, onPick }: { c: Cluster; f: Farmer; depth: number; grid: RefObject<Group | null>; kit: Kit; onPick: () => void }) {
-  const t = useTokens(), ref = useRef<Group>(null), i = c.farmers.indexOf(f), most = Math.max(...c.farmers.map((x) => x.node.kg));
-  const geo = useMemo(() => holding(kit.p), [kit.p]);
-  useDispose(geo);
+  const ref = useRef<Group>(null), i = c.farmers.indexOf(f);
   useFly(ref, { parent: grid, slot: farmerSlot(i), focused: depth >= 2, podium: FARMER_PODIUM, parked: depth >= 3, park: FARMER_PARK, spawn: f.node.id });
-  const h = farmerHeight(f, most);
-  const plants = useMemo(() => HOLDING_PLANTS.map(([x, y, z], j): Item => ({ pos: [x, y, z], rot: [0, i + j * 2.1, 0], scale: [0.85, 0.75 + (f.node.kg / most) * 0.35, 0.85] })), [i, f, most]);
+  const { plants, bales } = useMemo(() => { const plants: Item[] = [], bales: Item[] = []; stock(f, i, [0, 0, 0], 1, plants, bales); return { plants, bales }; }, [i, f]);
   return <group ref={ref}>
-    <Pick size={[0.5, 0.5, 0.46]} onPick={onPick} disabled={depth !== 1}>
+    <Pick size={[HOLDING.w * HOLDING.scale, 0.4, HOLDING.d * HOLDING.scale]} onPick={onPick} disabled={depth !== 1}>
       <group scale={HOLDING.scale}>
-        <mesh geometry={geo} castShadow receiveShadow><MassMaterial /></mesh>
+        <mesh geometry={kit.holding} castShadow receiveShadow><MassMaterial /></mesh>
         <Copies items={plants} geometry={kit.plant}><LeafMaterial cut={0.45} /></Copies>
+        <Copies items={bales} geometry={kit.bale}><MassMaterial /></Copies>
       </group>
-      <Bar at={FARMER_BAR} height={h} width={0.08} color={statusColor(t, f.status)} />
     </Pick>
-    {f.moisture !== null && <Grow on={depth === 2} at={[0.3, 0, 0.12]}><Gauge value={f.moisture} status={f.wet ? "warn" : "good"} size={0.09} /></Grow>}
-    {depth === 2 && <Label position={[FARMER_BAR[0], h + 0.2, FARMER_BAR[2]]} priority={3}><p className="font-medium">{f.node.label}</p></Label>}
+    {depth === 2 && <Label position={[-0.05, 0.5, 0]} priority={3}><p className="font-semibold">Grown and cured here</p><p className="text-ink-2">{f.node.label}{f.node.detail && `, ${f.node.detail}`}</p></Label>}
   </group>;
 }
 
-/* ── Level 2: the farmer's bale cards, each a pallet of jute-wrapped bales with a tag in its status colour ── */
+/* ── Level 2: the farmer's bale cards, in the order they were sold: a pallet of jute-wrapped bales with a tag in its status colour ── */
 const baleCount = (b: Bale) => b.facts.bales ?? Math.max(1, Math.round(b.node.kg / 45));
 const stackTop = (b: Bale) => (STACK.base + stackLayers(baleCount(b)) * STACK.layer) * STACK.scale;
 function BaleStack({ b, i, n, depth, picked, row, kit, onPick }: { b: Bale; i: number; n: number; depth: number; picked: boolean; row: RefObject<Group | null>; kit: Kit; onPick: () => void }) {
@@ -208,16 +250,23 @@ function BaleStack({ b, i, n, depth, picked, row, kit, onPick }: { b: Bale; i: n
       <mesh position={[0, 0.035, 0.005]} raycast={() => null}><boxGeometry args={[0.2, 0.04, 0.004]} /><meshBasicMaterial color={color} toneMapped={false} /></mesh>
     </group>
     <Frame w={w + 0.12} d={d + 0.12} color={color} />
-    {depth === 2 && <Label position={[0, top + 0.3, 0]} priority={4}>
-      <p className="font-medium">{b.node.label}{b.status === "bad" && <span className="text-bad"> · off-grade</span>}{b.status === "warn" && <span className="text-warn"> · wet</span>}</p>
+    {depth === 2 && b.facts.bought && <FloorText text={day(b.facts.bought)} position={[0, 0.016, d / 2 + 0.2]} height={0.2} tone="ink" align="center" />}
+    {depth === 2 && <Label position={[0, top + 0.34, 0]} priority={4} onPick={onPick}>
+      <p className="font-semibold">{b.node.label}</p>
+      <p className="tabular-nums text-ink-2">{kg(b.node.kg)}</p>
+      {b.facts.moisture !== null && <p className={cn("tabular-nums", b.status === "warn" ? "font-medium text-warn" : "text-ink-2")}>{pct(b.facts.moisture)} {b.facts.moisture > WET_AT_BUYING ? "wet" : "moisture"}</p>}
+      {b.status === "bad" && <p className="font-medium text-bad">Off-grade lot</p>}
     </Label>}
   </group>;
 }
 function BaleRow({ f, depth, pick, kit, onPick }: { f: Farmer; depth: number; pick: string | null; kit: Kit; onPick: (id: string) => void }) {
   const row = useRef<Group>(null);
   useRise(row, depth >= 2, ROW_AT);
+  const road = useRef<Group>(null);
+  useRise(road, depth === 2, [0, 0, 0], -3);
   return <>
     <group ref={row} />
+    <group ref={road}><Lane curve={LANE_SOLD} width={0.3} />{depth === 2 && <Label position={[3.75, 0.4, 1.36]} priority={1}><p className="font-medium text-ink-2">Into lots</p></Label>}</group>
     {f.bales.map((b, i) => <BaleStack key={b.node.id} b={b} i={i} n={f.bales.length} depth={depth} picked={pick === b.node.id} row={row} kit={kit} onPick={() => onPick(b.node.id)} />)}
   </>;
 }
@@ -265,35 +314,49 @@ function OpenBale({ b, depth, stand, kit }: { b: Bale; depth: number; stand: Ref
     <group ref={(g) => { flaps.current[2] = g; }} position={[w / 2, 0, 0]}>{wall([0.03, h, d], [0, h / 2, 0], "z")}</group>
     <group ref={(g) => { flaps.current[3] = g; }} position={[-w / 2, 0, 0]}>{wall([0.03, h, d], [0, h / 2, 0], "z")}</group>
     <Copies items={hands} geometry={kit.hand}><LeafMaterial cut={0.35} /></Copies>
-    {b.facts.moisture !== null && <Grow on={depth >= 3} at={[-w / 2 - 0.68, -0.08, 0]}><Gauge value={b.facts.moisture} status={b.facts.moisture > WET_AT_BUYING ? "warn" : "good"} size={0.16} /></Grow>}
-    {depth >= 3 && b.facts.moisture !== null && b.facts.moisture > WET_AT_BUYING && <Label position={[-w / 2 - 0.68, 0.5, 0]} priority={3}><p className="whitespace-nowrap font-medium text-warn">{pct(b.facts.moisture)} moisture</p></Label>}
+    {b.facts.moisture !== null && <Grow on={depth >= 3} at={[w / 2 + 1.4, -0.08, 0]}><Gauge value={b.facts.moisture} status={b.facts.moisture > WET_AT_BUYING ? "warn" : "good"} size={0.24} /></Grow>}
+    {depth >= 3 && <>
+      <Label position={[0, 0.62, 0]} priority={3}><p className="whitespace-nowrap font-semibold">Inside the bale</p><p className="whitespace-nowrap text-ink-2">{b.facts.grade ? `${b.facts.grade}, cured` : "Cured leaf"}</p></Label>
+      <Label position={[w / 2 + 0.6, -0.08, 0.55]} priority={2}><p className="whitespace-nowrap font-semibold tabular-nums">{kg(b.node.kg)}</p>{b.facts.bales !== null && <p className="whitespace-nowrap tabular-nums text-ink-2">{int(b.facts.bales)} bales</p>}</Label>
+      {b.facts.moisture !== null && <Label position={[w / 2 + 1.62, -0.08, 0.3]} priority={1}><p className={cn("whitespace-nowrap font-semibold tabular-nums", b.facts.moisture > WET_AT_BUYING && "text-warn")}>{pct(b.facts.moisture)} moisture</p><p className="whitespace-nowrap text-ink-2">Wet above {WET_AT_BUYING}%</p></Label>}
+    </>}
   </group>;
 }
 
-/** Where the bale's leaf went: green lot, processed lot, blend. One token per node, a bar for kg in, kg on the label. */
-function Chain({ farms, b, depth, kit }: { farms: Farms; b: Bale; depth: number; kit: Kit }) {
+/** Every step this leaf has taken, left to right on one lane: the farm, the buying station, its lots, threshing, ageing and blend. */
+function Journey({ farms, f, b, depth, kit, onFarm }: { farms: Farms; f: Farmer; b: Bale; depth: number; kit: Kit; onFarm: () => void }) {
   const t = useTokens(), ref = useRef<Group>(null), down = useMemo(() => farms.downstream(b.node.id), [farms, b]);
-  const geos = useMemo(() => ({ green: lotCrate(kit.p), processed: carton(kit.p), blend: drum(kit.p) }), [kit.p]);
-  useEffect(() => () => Object.values(geos).forEach((g) => g.dispose()), [geos]);
-  useRise(ref, depth >= 3, [0, 0, 0], -2);
-  const kinds = ["green", "processed", "blend"] as const, line = finish(t, "line"), most = Math.max(1, ...kinds.flatMap((k) => down[k].map((x) => x.kg)));
-  const scale = { green: 0.62, processed: 0.55, blend: 0.5 };
-  const status = (n: GraphNode): Status => (n.offGrade ? "bad" : "neutral");
-  const row = kinds.flatMap((k) => down[k].map(({ node, kg: flow }) => ({ k, node, flow })));
-  if (!row.length) return <group ref={ref} />;
-  const first = chainX(0, row.length), last = chainX(row.length - 1, row.length), BUS = 0.62;
-  const path = (x: number, z: number, w: number, d: number) => <mesh position={[x, 0.01, z]} raycast={() => null}><boxGeometry args={[w, 0.02, d]} /><meshStandardMaterial color={line.color} roughness={line.roughness} /></mesh>;
+  const geo = useMemo(() => ({ farm: kit.holding.clone(), buying: station(kit.p), green: greenLot(kit.p), threshing: mill(kit.p), ageing: ageingBay(kit.p), blend: blendDrums(kit.p), base: stepBase(kit.p) }), [kit]);
+  useEffect(() => () => Object.values(geo).forEach((g) => g.dispose()), [geo]);
+  useRise(ref, depth >= 3, [0, 0, 0], -3);
+  const plants = useMemo(() => { const plants: Item[] = [], bales: Item[] = []; stock(f, 0, [0, 0, 0], 1, plants, bales); return { plants, bales }; }, [f]);
+  const steps = useMemo(() => {
+    const ids = (xs: { node: { label: string } }[]) => xs[0]!.node.label + (xs.length > 1 ? ` and ${xs.length - 1} more` : ""), off = (xs: { node: { offGrade?: boolean } }[]) => xs.some((x) => x.node.offGrade);
+    const out: { k: "farm" | "buying" | "green" | "threshing" | "ageing" | "blend"; name: string; what: string; bad?: boolean }[] = [{ k: "farm", name: "Grown", what: f.node.label }, { k: "buying", name: "Bought", what: b.facts.bought ? day(b.facts.bought) : kg(b.node.kg) }];
+    if (down.green.length) out.push({ k: "green", name: "Green lot", what: ids(down.green), bad: off(down.green) });
+    if (down.processed.length) out.push({ k: "threshing", name: "Threshed", what: `into ${ids(down.processed)}`, bad: off(down.processed) }, { k: "ageing", name: "Ageing", what: ids(down.processed), bad: off(down.processed) });
+    if (down.blend.length) out.push({ k: "blend", name: "Blended", what: ids(down.blend) });
+    return out;
+  }, [down, f, b]);
+  const n = steps.length, road = useMemo(() => route([[stepX(0, n), 0, STEP_Z], [0, 0, STEP_Z], [stepX(n - 1, n), 0, STEP_Z]]), [n]);
+  const sold = useMemo(() => route([[STACK_PODIUM.pos.x, 0, 0.3], [(STACK_PODIUM.pos.x + stepX(1, n)) / 2, 0, -0.6], [stepX(1, n), 0, STEP_Z + 0.5]]), [n]);
   return <group ref={ref}>
-    {/* One line from the bale, with a branch to each lot it fed. */}
-    {path((Math.min(first, OPEN_PODIUM.pos.x) + last) / 2, CHAIN_Z + BUS, last - Math.min(first, OPEN_PODIUM.pos.x) + 0.05, 0.05)}
-    {path(OPEN_PODIUM.pos.x, (CHAIN_Z + BUS + OPEN_PODIUM.pos.z - 1.25) / 2, 0.05, OPEN_PODIUM.pos.z - 1.25 - CHAIN_Z - BUS)}
-    {row.map(({ k, node, flow }, i) => <group key={node.id} position={[chainX(i, row.length), 0, CHAIN_Z]}>
-      <mesh geometry={geos[k]} scale={scale[k]} castShadow receiveShadow raycast={() => null}><MassMaterial /></mesh>
-      <Bar at={[0.42, 0, 0]} height={0.15 + 0.6 * (flow / most)} width={0.08} color={statusColor(t, node.offGrade ? "bad" : "good")} />
-      <mesh position-y={0.005} rotation-x={-Math.PI / 2} raycast={() => null}><ringGeometry args={[0.5, 0.54, 48]} /><meshBasicMaterial color={statusColor(t, status(node))} toneMapped={false} /></mesh>
-      <mesh position={[0, 0.01, (BUS + 0.54) / 2]} raycast={() => null}><boxGeometry args={[0.05, 0.02, BUS - 0.54]} /><meshStandardMaterial color={line.color} roughness={line.roughness} /></mesh>
-      <Label position={[0, 1.05, 0]} priority={3}><p className="whitespace-nowrap font-medium">{node.label}{node.offGrade && <span className="text-bad"> · off-grade</span>}</p></Label>
-    </group>)}
+    <Lane curve={road} width={0.36} gap={0.4} /><Lane curve={sold} width={0.28} gap={0.4} />
+    {steps.map(({ k, name, what, bad }, i) => {
+      const here = k === "buying";
+      return <group key={k} position={[stepX(i, n), 0, STEP_Z]}>
+        <mesh geometry={geo.base} scale={STEP_SCALE} receiveShadow raycast={() => null}><MassMaterial /></mesh>
+        <mesh position-y={0.024} rotation-x={-Math.PI / 2} raycast={() => null}><ringGeometry args={[0.5, 0.545, 56]} /><meshBasicMaterial color={bad ? t["bad-mark"] : here ? t.accent : t["line-strong"]} toneMapped={false} /></mesh>
+        <group position-y={0.02} scale={k === "buying" ? STEP_SCALE * 0.38 : k === "ageing" || k === "threshing" ? STEP_SCALE * 0.98 : STEP_SCALE * 0.95}>
+          <mesh geometry={geo[k]} castShadow receiveShadow raycast={() => null}><MassMaterial /></mesh>
+          {k === "farm" && <><Copies items={plants.plants} geometry={kit.plant}><LeafMaterial cut={0.45} /></Copies><Copies items={plants.bales} geometry={kit.bale}><MassMaterial /></Copies></>}
+        </group>
+        {depth >= 3 && <Label position={[0, i % 2 ? 1.12 : 0.86, 0]} priority={4} onPick={k === "farm" ? onFarm : undefined}>
+          <p className="flex items-center gap-1.5 whitespace-nowrap font-semibold"><span className="grid size-4 shrink-0 place-items-center rounded-full bg-accent text-[0.625rem] tabular-nums text-accent-ink">{i + 1}</span><span className="max-md:sr-only">{name}</span></p>
+          <p className={cn("whitespace-nowrap max-md:sr-only", bad ? "font-medium text-bad" : "text-ink-2")}>{what}{bad && ", off-grade"}</p>
+        </Label>}
+      </group>;
+    })}
   </group>;
 }
 
@@ -305,16 +368,17 @@ export function FarmsScene({ farms, sites, path, go }: { farms: Farms | null; si
   const f = c && fId ? c.farmers.find((x) => x.node.id === fId) ?? null : null;
   const b = f && bId ? f.bales.find((x) => x.node.id === bId) ?? null : null;
   const plots = sites.filter((s) => s.kind === "cluster" && !s.summaryOnly).slice(0, CLUSTER_SLOTS.length);
-  const max = Math.max(1, ...(farms?.clusters.map((x) => x.node.kg) ?? []));
+  const total = farms?.clusters.reduce((v, x) => v + x.node.kg, 0) ?? 0;
   return <>
     <group ref={field} />
     <group ref={stand} />
-    <Station depth={depth} kit={kit} />
-    {plots.map((s, i) => <ClusterPlot key={s.id} site={s} i={i} c={farms?.cluster.get(s.id) ?? null} depth={depth} focused={path[0] === s.id} max={max} field={field} kit={kit} onPick={() => go([s.id])} />)}
+    <Buying depth={depth} kit={kit} total={total} />
+    <GridLane depth={depth} />
+    {plots.map((s, i) => <ClusterPlot key={s.id} site={s} i={i} c={farms?.cluster.get(s.id) ?? null} depth={depth} focused={path[0] === s.id} field={field} kit={kit} onPick={() => go([s.id])} />)}
     {c && <FarmerGrid c={c} depth={depth} grid={grid} hidden={f?.node.id ?? null} kit={kit} onPick={(id) => go([c.node.id, id])} />}
     {c && f && <FlyingFarmer key={`fly-${f.node.id}`} c={c} f={f} depth={depth} grid={grid} kit={kit} onPick={() => go([c.node.id, f.node.id])} />}
     {c && f && <BaleRow key={`row-${f.node.id}`} f={f} depth={depth} pick={path[2] ?? null} kit={kit} onPick={(id) => go([c.node.id, f.node.id, id])} />}
     {farms && b && <OpenBale key={`open-${b.node.id}`} b={b} depth={depth} stand={stand} kit={kit} />}
-    {farms && b && <Chain key={`chain-${b.node.id}`} farms={farms} b={b} depth={depth} kit={kit} />}
+    {farms && f && b && <Journey key={`way-${b.node.id}`} farms={farms} f={f} b={b} depth={depth} kit={kit} onFarm={() => go(path.slice(0, 2))} />}
   </>;
 }

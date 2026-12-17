@@ -113,8 +113,11 @@ export function barnInside(m: Mass, q: Paints, at: V3) {
   });
 }
 
+/** Wheel on the X axis: tyre, dished rim, hub and nuts. */
 function wheel(m: Mass, q: Paints, x: number, y: number, z: number, r: number, w: number, hub: Paint) {
-  m.cyl(q.rubber, r, r, w, [x, y, z], [0, 0, Math.PI / 2], 12); m.cyl(hub, r * 0.52, r * 0.56, w * 1.1, [x, y, z], [0, 0, Math.PI / 2], 8); m.cyl(q.dark, r * 0.18, r * 0.2, w * 1.32, [x, y, z], [0, 0, Math.PI / 2], 6);
+  const flat: V3 = [0, 0, Math.PI / 2], out = Math.sign(x) || 1;
+  m.cyl(q.rubber, r, r, w * 0.8, [x, y, z], flat, 18); m.cyl(q.black, r * 0.94, r * 0.94, w, [x, y, z], flat, 18); m.cyl(hub, r * 0.6, r * 0.6, w * 1.06, [x, y, z], flat, 14); m.cyl(q.dark, r * 0.46, r * 0.46, w * 1.12, [x, y, z], flat, 12); m.cyl(hub, r * 0.2, r * 0.24, w * 1.32, [x, y, z], flat, 8);
+  for (let i = 0; i < 6; i++) { const a = (i / 6) * 6.283; m.cyl(q.steel, 0.018, 0.018, 0.03, [x + out * w * 0.57, y + Math.sin(a) * r * 0.34, z + Math.cos(a) * r * 0.34], flat, 5); }
 }
 /** Tractor pulling a slatted trailer. Faces +z; the trailer is behind. */
 export function tractor(m: Mass, q: Paints, at: V3, turn: number, body: Paint, load: "green" | "bales" | "none") {
@@ -125,6 +128,16 @@ export function tractor(m: Mass, q: Paints, at: V3, turn: number, body: Paint, l
     m.box(q.black, [0.46, 0.1, 0.42], [0, 1.22, -0.55], { bevel: 0.04 }); m.box(q.black, [0.46, 0.42, 0.1], [0, 1.45, -0.76], { bevel: 0.04 }); m.bar(q.dark, [0, 1.25, 0.2], [0, 1.6, -0.08], 0.025); m.cyl(q.black, 0.2, 0.2, 0.03, [0, 1.62, -0.1], [-0.7, 0, 0], 14);
     for (const s of [-1, 1]) for (const z of [-0.95, 0.15]) m.box(q.dark, [0.06, 1.2, 0.06], [s * 0.46, 1.85, z]); m.box(body, [1.15, 0.08, 1.4], [0, 2.48, -0.4], { bevel: 0.03 });
     m.bar(q.dark, [0, 0.55, -1], [0, 0.6, -1.9], 0.05);
+    // Nose weights, grille bars, bonnet lines, air intake and exhaust cap.
+    for (let i = -2; i <= 2; i++) { m.box(q.dark, [0.09, 0.24, 0.16], [i * 0.11, 0.66, 1.56], { bevel: 0.02 }); m.box(q.steel, [0.46, 0.015, 0.02], [0, 1.02 + i * 0.07, 1.575]); }
+    m.box(q.cream, [0.06, 0.02, 1.2], [0, 1.345, 0.85]); m.cyl(q.black, 0.06, 0.05, 0.34, [-0.2, 1.5, 0.95], undefined, 10); m.cyl(q.black, 0.085, 0.085, 0.08, [-0.2, 1.7, 0.95], undefined, 10); m.cyl(q.dark, 0.07, 0.07, 0.4, [0.2, 1.55, 0.75], undefined, 10); m.box(q.dark, [0.1, 0.015, 0.1], [0.2, 2.22, 0.73], { rot: [0.5, 0, 0] });
+    // Cab: windscreen, dash, levers, beacon and work lights.
+    m.box(q.dark, [0.6, 0.3, 0.16], [0, 1.4, 0.17], { bevel: 0.04 }); m.box(q.pane, [0.84, 0.5, 0.02], [0, 2.12, 0.16]); for (const x of [0.28, 0.35]) m.bar(q.steel, [x, 1.15, -0.2], [x, 1.46, -0.16], 0.012, 5); m.cyl(q.lamp, 0.06, 0.07, 0.12, [-0.4, 2.58, -0.85], undefined, 10);
+    for (const s of [-1, 1]) {
+      m.box(q.lamp, [0.14, 0.09, 0.04], [s * 0.42, 2.4, 0.32]); m.box(q.red, [0.12, 0.08, 0.04], [s * 0.66, 1.2, -1.12]); m.box(q.lamp, [0.07, 0.06, 0.05], [s * 0.82, 1.36, 0.05]);
+      for (const y of [0.4, 0.62, 0.84]) m.box(q.steel, [0.2, 0.03, 0.2], [s * 0.42, y, 0.3 - y * 0.12]); m.bar(q.dark, [s * 0.44, 1.75, 0.18], [s * 0.72, 1.85, 0.28], 0.014, 5); m.box(q.black, [0.16, 0.24, 0.04], [s * 0.76, 1.9, 0.29], { bevel: 0.015 });
+      m.bar(q.steel, [s * 0.28, 0.6, -0.9], [s * 0.2, 0.5, -1.55], 0.03); m.box(q.dark, [0.28, 0.05, 0.42], [s * 0.55, 0.78, 1.15], { bevel: 0.02 }); m.box(q.cream, [0.015, 0.05, 0.9], [s * 0.317, 1.24, 0.85]);
+    }
     trailer(m, q, [0, 0, -3.5], load);
   });
 }
@@ -133,6 +146,9 @@ function trailer(m: Mass, q: Paints, at: V3, load: "green" | "bales" | "none") {
     for (const s of [-1, 1]) { wheel(m, q, s * 0.78, 0.42, -0.5, 0.42, 0.26, q.red); wheel(m, q, s * 0.78, 0.42, 0.5, 0.42, 0.26, q.red); } m.box(q.dark, [0.9, 0.12, 3], [0, 0.6, 0]); m.bar(q.dark, [-0.35, 0.6, 1.5], [0, 0.6, 2], 0.04); m.bar(q.dark, [0.35, 0.6, 1.5], [0, 0.6, 2], 0.04);
     for (let i = 0; i < 6; i++) m.box(q.wood, [0.3, 0.07, 3.2], [-0.78 + i * 0.312, 0.75, 0]);
     for (const s of [-1, 1]) { for (const y of [0.95, 1.2, 1.45]) m.box(q.wood, [0.05, 0.17, 3.2], [s * 0.94, y, 0]); for (const z of [-1.5, -0.5, 0.5, 1.5]) m.box(q.woodDark, [0.07, 0.9, 0.09], [s * 0.99, 1.12, z]); for (const y of [0.95, 1.2, 1.45]) m.box(q.wood, [1.85, 0.17, 0.05], [0, y, s * 1.6]); }
+    // Springs, corner latches, ladder bars, reflectors and tail lights.
+    for (const s of [-1, 1]) { m.box(q.steel, [0.06, 0.05, 1.5], [s * 0.5, 0.5, 0]); for (const z of [-1.6, 1.6]) m.box(q.steel, [0.06, 0.12, 0.08], [s * 0.96, 1.42, z]); for (const z of [-1.1, 0, 1.1]) m.box(q.lamp, [0.02, 0.06, 0.1], [s * 0.95, 0.7, z]); m.box(q.red, [0.2, 0.1, 0.04], [s * 0.72, 0.64, -1.63]); m.box(q.black, [0.28, 0.3, 0.03], [s * 0.78, 0.45, -1.05]); }
+    m.box(q.cream, [0.34, 0.1, 0.02], [0, 0.64, -1.63]); m.cyl(q.steel, 0.03, 0.03, 0.5, [0.22, 0.4, 1.75], undefined, 8);
     if (load === "green") leafHeap(m, q.green, [0, 1.15, 0], [1.75, 0.65, 3], 90); if (load === "bales") for (const x of [-0.44, 0.44]) for (const z of [-1.05, 0, 1.05]) for (const y of [0, 1]) bale(m, q, [x, 1.05 + y * 0.56, z], 0);
   });
 }
@@ -185,13 +201,36 @@ export function station(m: Mass, q: Paints, at: V3) {
   });
 }
 /** Flatbed truck, about ten metres long, facing +z. */
-export function truck(m: Mass, q: Paints, loaded: boolean) {
-  const load = (at: V3) => { m.box(q.jute, [0.82, 0.5, 0.98], at); m.box(q.leaf, [0.84, 0.3, 0.7], at); };
-  for (const s of [-1, 1]) { wheel(m, q, s * 0.68, 0.36, 2.25, 0.36, 0.26, q.steel); wheel(m, q, s * 0.64, 0.36, -1.35, 0.36, 0.42, q.steel); wheel(m, q, s * 0.64, 0.36, -2.2, 0.36, 0.42, q.steel); m.box(q.dark, [0.12, 0.2, 5.6], [s * 0.35, 0.62, -0.3]); m.cyl(q.steel, 0.22, 0.22, 0.9, [s * 0.62, 0.52, 0.4], [Math.PI / 2, 0, 0], 12); m.box(q.black, [0.05, 0.3, 0.16], [s * 0.96, 1.6, 2.75], { bevel: 0.02 }); m.box(q.lamp, [0.26, 0.14, 0.05], [s * 0.58, 0.72, 3.13]); m.box(q.red, [0.2, 0.1, 0.05], [s * 0.6, 0.72, -3.17]); m.box(q.pane, [0.03, 0.46, 0.75], [s * 0.83, 1.55, 2.35]); m.box(q.dark, [0.4, 0.06, 0.95], [s * 0.64, 0.78, 2.25]); }
-  m.box(q.cream, [1.64, 1.25, 1.65], [0, 1.28, 2.25], { bevel: 0.1 }); m.box(q.cream, [1.5, 0.3, 1.2], [0, 2, 2.05], { bevel: 0.12 }); m.box(q.pane, [1.42, 0.52, 0.05], [0, 1.58, 3.08], { rot: [-0.05, 0, 0] }); m.box(q.dark, [1.1, 0.3, 0.05], [0, 1.05, 3.09]); m.box(q.dark, [1.7, 0.22, 0.16], [0, 0.55, 3.08], { bevel: 0.04 }); m.cyl(q.steel, 0.06, 0.06, 1.5, [0.7, 1.5, 1.28], undefined, 8);
-  m.box(q.wood, [1.76, 0.1, 4.5], [0, 0.82, -0.95]); m.box(q.dark, [1.8, 0.1, 4.52], [0, 0.74, -0.95]); m.box(q.wood, [1.7, 0.95, 0.07], [0, 1.3, 1.25]);
-  for (const s of [-1, 1]) for (let i = 0; i < 5; i++) m.box(q.dark, [0.05, 0.6, 0.07], [s * 0.88, 1.12, 0.9 - i * 0.98]);
-  if (!loaded) { for (const s of [-1, 1]) for (const y of [1, 1.25]) m.box(q.wood, [0.04, 0.16, 4.4], [s * 0.86, y, -0.95]); return; }
-  for (let y = 0; y < 3; y++) for (let i = 0; i < 4; i++) for (const x of [-0.42, 0.42]) if (y < 2 || (i > 0 && i < 4)) load([x, 1.14 + y * 0.53, 0.7 - i * 1.06 - (y === 2 ? 0.1 : 0)]);
-  for (const z of [0.2, -0.95, -2.1]) { m.box(q.rope, [1.74, 0.03, 0.05], [0, 2.49, z]); for (const s of [-1, 1]) m.box(q.rope, [0.03, 1.65, 0.05], [s * 0.87, 1.67, z]); }
+export function truck(m: Mass, q: Paints, loaded: boolean, body: Paint = q.cream) {
+  const load = (at: V3) => { m.box(q.jute, [0.82, 0.5, 0.98], at, { bevel: 0.07 }); m.box(q.leaf, [0.84, 0.3, 0.7], at); for (const z of [-0.26, 0.26]) m.box(q.rope, [0.845, 0.52, 0.03], [at[0], at[1], at[2] + z]); };
+  // Chassis, axles and wheels: twins at the back.
+  for (const s of [-1, 1]) {
+    wheel(m, q, s * 0.7, 0.36, 2.25, 0.36, 0.26, q.steel);
+    for (const z of [-1.35, -2.2]) { wheel(m, q, s * 0.74, 0.36, z, 0.36, 0.21, q.steel); m.cyl(q.rubber, 0.35, 0.35, 0.2, [s * 0.5, 0.36, z], [0, 0, Math.PI / 2], 14); }
+    m.box(q.dark, [0.12, 0.2, 5.6], [s * 0.35, 0.62, -0.3]); for (let i = 0; i < 5; i++) { const a = 0.3 + (i / 4) * 2.54; m.box(q.dark, [0.3, 0.04, 0.25], [s * 0.7, 0.36 + Math.sin(a) * 0.44, 2.25 + Math.cos(a) * 0.44], { rot: [Math.PI / 2 - a, 0, 0] }); }
+    m.box(q.black, [0.4, 0.4, 0.03], [s * 0.64, 0.42, -2.68]); m.box(q.cream, [0.3, 0.05, 0.02], [s * 0.64, 0.3, -2.7]);
+    for (const y of [0.42, 0.58]) m.box(q.steel, [0.03, 0.06, 1], [s * 0.86, y, -0.45]);
+  }
+  for (const z of [2.25, -1.35, -2.2]) m.cyl(q.dark, 0.07, 0.07, 1.2, [0, 0.36, z], [0, 0, Math.PI / 2], 8);
+  m.cyl(q.steel, 0.22, 0.22, 0.9, [0.62, 0.5, 0.6], [Math.PI / 2, 0, 0], 16); for (const z of [0.32, 0.88]) m.cyl(q.dark, 0.23, 0.23, 0.05, [0.62, 0.5, z], [Math.PI / 2, 0, 0], 16); m.box(q.dark, [0.4, 0.36, 0.8], [-0.62, 0.5, 0.6], { bevel: 0.03 }); m.box(q.steel, [0.02, 0.05, 0.16], [-0.83, 0.56, 0.6]);
+  // Cab: body, roof, glass, grille, bumper, plate and visor.
+  m.box(body, [1.64, 1.25, 1.65], [0, 1.28, 2.25], { bevel: 0.1 }); m.box(body, [1.5, 0.3, 1.2], [0, 2, 2.05], { bevel: 0.12 }); m.box(q.black, [1.5, 0.6, 0.04], [0, 1.58, 3.07], { rot: [-0.05, 0, 0] }); m.box(q.pane, [1.42, 0.52, 0.05], [0, 1.58, 3.08], { rot: [-0.05, 0, 0] });
+  m.box(q.black, [0.96, 0.32, 0.05], [0, 1.05, 3.09]); for (let i = 0; i < 4; i++) m.box(q.steel, [0.92, 0.025, 0.03], [0, 0.94 + i * 0.075, 3.125]); m.cyl(q.steel, 0.07, 0.07, 0.03, [0, 1.05, 3.14], [Math.PI / 2, 0, 0], 12);
+  m.box(q.dark, [1.72, 0.26, 0.2], [0, 0.56, 3.08], { bevel: 0.05 }); m.box(q.cream, [0.36, 0.1, 0.02], [0, 0.56, 3.19]); m.box(q.pane, [1.5, 0.03, 0.24], [0, 1.94, 3.12], { rot: [0.35, 0, 0] });
+  for (const x of [-0.55, -0.18, 0.18, 0.55]) m.box(q.lamp, [0.11, 0.05, 0.07], [x, 2.17, 2.5]);
+  for (const s of [-1, 1]) {
+    m.box(q.black, [0.32, 0.2, 0.06], [s * 0.62, 0.84, 3.08], { bevel: 0.02 }); m.box(q.lamp, [0.2, 0.13, 0.04], [s * 0.6, 0.84, 3.12]); m.box(q.red, [0.06, 0.13, 0.04], [s * 0.74, 0.84, 3.11]); m.box(q.black, [0.02, 0.44, 0.02], [s * 0.3, 1.5, 3.12], { rot: [-0.05, 0, s * 0.5] });
+    m.box(q.black, [0.02, 0.54, 0.84], [s * 0.82, 1.55, 2.4]); m.box(q.pane, [0.03, 0.46, 0.75], [s * 0.83, 1.55, 2.4]); for (const z of [1.85, 2.9]) m.box(q.black, [0.012, 1.05, 0.014], [s * 0.822, 1.3, z]); m.box(q.steel, [0.03, 0.035, 0.15], [s * 0.835, 1.18, 2]);
+    for (const y of [1.44, 1.78]) m.box(q.black, [0.2, 0.025, 0.03], [s * 0.9, y, 2.8]); m.box(q.black, [0.16, 0.34, 0.09], [s * 1, 1.62, 2.8], { bevel: 0.03 }); m.box(q.steel, [0.12, 0.28, 0.012], [s * 1, 1.62, 2.75]);
+    for (const y of [0.36, 0.56]) m.box(q.steel, [0.12, 0.03, 0.28], [s * 0.76, y, 1.62]);
+  }
+  m.cyl(q.steel, 0.05, 0.05, 1.75, [0.7, 1.6, 1.34], undefined, 10); m.cyl(q.dark, 0.075, 0.075, 0.75, [0.7, 1.4, 1.34], undefined, 10);
+  // Timber bed with headboard, stakes, rope hooks and the rear light bar.
+  m.box(q.dark, [1.8, 0.1, 4.52], [0, 0.74, -0.95]); for (let i = 0; i < 6; i++) m.box(q.wood, [0.28, 0.07, 4.5], [-0.735 + i * 0.294, 0.83, -0.95]);
+  for (let i = 0; i < 5; i++) m.box(q.wood, [1.7, 0.17, 0.06], [0, 0.97 + i * 0.2, 1.2]); for (const x of [-0.82, 0, 0.82]) m.box(q.dark, [0.07, 1.15, 0.07], [x, 1.35, 1.25]);
+  for (const s of [-1, 1]) { for (let i = 0; i < 5; i++) { m.box(q.dark, [0.05, 0.6, 0.07], [s * 0.9, 1.12, 0.9 - i * 0.98]); m.box(q.steel, [0.05, 0.07, 0.04], [s * 0.92, 0.72, 0.45 - i * 0.85]); m.box(q.lamp, [0.02, 0.05, 0.12], [s * 0.91, 0.74, 0.9 - i * 0.98]); } m.box(q.black, [0.42, 0.14, 0.05], [s * 0.62, 0.6, -3.18]); m.box(q.red, [0.18, 0.1, 0.03], [s * 0.7, 0.6, -3.215]); m.box(q.lamp, [0.1, 0.1, 0.03], [s * 0.52, 0.6, -3.215]); }
+  m.box(q.dark, [1.6, 0.12, 0.08], [0, 0.44, -3.14], { bevel: 0.02 }); m.box(q.cream, [0.34, 0.1, 0.02], [0, 0.6, -3.2]);
+  if (!loaded) { for (const s of [-1, 1]) for (const y of [1, 1.25]) m.box(q.wood, [0.04, 0.16, 4.4], [s * 0.86, y, -0.95]); for (const y of [1, 1.25]) m.box(q.wood, [1.72, 0.16, 0.04], [0, y, -3.14]); return; }
+  for (let y = 0; y < 3; y++) for (let i = 0; i < 4; i++) for (const x of [-0.42, 0.42]) if (y < 2 || (i > 0 && i < 4)) load([x, 1.14 + y * 0.53, 0.64 - i * 1.06 - (y === 2 ? 0.1 : 0)]);
+  for (const z of [-0.2, -1.15, -2.2]) { m.box(q.rope, [1.76, 0.03, 0.06], [0, 2.49, z]); for (const s of [-1, 1]) m.box(q.rope, [0.03, 1.7, 0.06], [s * 0.88, 1.65, z]); }
 }

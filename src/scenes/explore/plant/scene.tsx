@@ -3,7 +3,7 @@ import { useFrame } from "@react-three/fiber";
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { CanvasTexture, DoubleSide, RepeatWrapping, SRGBColorSpace, type Group, type MeshLambertMaterial, type Texture } from "three";
 import type { JourneyStage } from "@/lib/contracts";
-import { kg, mt, pct } from "@/lib/format";
+import { dec1, kg, mt, pct } from "@/lib/format";
 import { useTokens } from "@/lib/tokens";
 import { Copies, FloorText, setCursor, type Item } from "@/scenes/shared/kit";
 import { Label } from "@/scenes/shared/label";
@@ -263,6 +263,8 @@ export function StageSplit({ s, index, n, before, depth, massRef, splitRef }: {
     {done && <>
       <Label position={[-0.6, DECK + kept1 + 0.35, 0]} priority={3}><p className="whitespace-nowrap font-semibold">Came out</p><p className="whitespace-nowrap tabular-nums text-ink-2">{kg(s.outputKg)}</p></Label>
       <Label position={[0.65, DECK + lost1 + 0.9, 0]} priority={3}><p className="whitespace-nowrap font-semibold">Lost {pct(s.lossPct)}</p><p className="whitespace-nowrap tabular-nums text-ink-2">{kg(s.lossKg)}</p>{!s.plannedLoss && <p className="whitespace-nowrap text-ink-2">Not planned</p>}</Label>
+      {draw && <Label position={[-1.85, 1.15, 0.3]} priority={2}><p className="whitespace-nowrap font-semibold">Went in</p><p className="whitespace-nowrap tabular-nums text-ink-2">{kg(s.inputKg)}</p></Label>}
+      <Label position={[1.95, 2, -0.1]} priority={2}><p className="whitespace-nowrap font-semibold">Leaf quality</p><p className="whitespace-nowrap tabular-nums text-ink-2">{dec1(s.quality)} out of 100</p></Label>
     </>}
   </group>;
 }

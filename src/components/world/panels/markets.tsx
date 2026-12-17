@@ -1,6 +1,6 @@
 "use client";
 import { ArrowLeft } from "lucide-react";
-import { StatusPill } from "@/components/ui";
+import { Button, StatusPill } from "@/components/ui";
 import { useApi } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import type { ShipmentsView, Status } from "@/lib/contracts";
@@ -35,7 +35,7 @@ export function ShippedPanel({ where, go, data }: PanelProps) {
     const skus = d.marketSkus.filter((s) => s.market === region.name).sort((a, b) => b.plan - a.plan), max = Math.max(...skus.map((s) => Math.max(s.plan, s.actual)), 1e-9);
     const worst = [...skus].sort((a, b) => a.attainmentPct - b.attainmentPct)[0];
     return <>
-      <button type="button" onClick={() => to([])} className="-ml-2 -mb-2 flex min-h-9 items-center gap-1.5 self-start rounded-control px-2 text-sm text-ink-2 hover:text-ink"><ArrowLeft className="size-4" aria-hidden />All regions</button>
+      <Button variant="ghost" size="sm" onClick={() => to([])} className="-mb-2 -ml-2 self-start"><ArrowLeft className="size-4" aria-hidden />All regions</Button>
       <Lead>{region.name} got {pct(region.attainmentPct)} of its demand{worst && worst.status !== "good" ? `. ${worst.name} fell shortest` : ""}</Lead>
       <ul className="grid gap-2" aria-label={`SKUs shipped to ${region.name}`}>{skus.map((s) => { const on = path[1] === s.skuId; return <li key={s.skuId}>
         <button type="button" aria-pressed={on} onClick={() => to(on ? [site.id] : [site.id, s.skuId])} className={cn("w-full rounded-xl border border-transparent p-2 text-left hover:bg-surface-2", on && "border-accent bg-surface")}>

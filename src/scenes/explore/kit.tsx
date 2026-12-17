@@ -128,7 +128,7 @@ export function useDamped(target: number, rate = 0.01, start = target) {
 }
 
 /** How the first shot settles: `frames` drawn before the interior is shown, then `wait` while it starts to dissolve in, then `time` seconds of slow push. */
-const ARRIVE = { frames: 4, wait: 0.2, time: 1.5 }, SETTLED = ARRIVE.wait + ARRIVE.time;
+const ARRIVE = { frames: 4, wait: 0.05, time: 1.5 }, SETTLED = ARRIVE.wait + ARRIVE.time;
 const _a = new Spherical();
 /**
  * Eases the camera between one shot per level, with a slow float so the scene feels alive.
@@ -191,14 +191,12 @@ export function ShotCamera({ shot, frame, view, onDrawn }: { /** Called once the
   return null;
 }
 
-/** The floor every explorer stands on: inside a building, or open ground for the farms. `radius` sets its size, in scene units. */
-export function Studio({ radius = 7, outdoor = false }: { radius?: number; outdoor?: boolean }) {
+/** The hall every explorer stands in, and its light. `radius` sets its size, in scene units. */
+export function Studio({ radius = 7 }: { radius?: number }) {
   const t = useTokens();
   const hall = useCallback((k: Kit) => drawHall(k, radius), [radius]);
   return <group>
-    {outdoor ? <mesh position={[0, -0.02, 0]} rotation-x={-Math.PI / 2} receiveShadow raycast={() => null}>
-      <circleGeometry args={[radius, 64]} /><meshStandardMaterial color={t["scene-ground"]} roughness={0.9} />
-    </mesh> : <Model key={radius} draw={hall} />}
+    <Model key={radius} draw={hall} />
     <hemisphereLight args={[t["scene-light"], t["scene-ground"], t.dark ? 0.6 : 0.7]} />
     <directionalLight position={[4, 8, 5]} intensity={t.dark ? 1.6 : 1.9} color={t["scene-light"]} castShadow shadow-mapSize={[1024, 1024]} shadow-bias={-0.0004}
       shadow-camera-left={-radius} shadow-camera-right={radius} shadow-camera-top={radius} shadow-camera-bottom={-radius} />

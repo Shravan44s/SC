@@ -1,9 +1,9 @@
 "use client";
 import { Canvas } from "@react-three/fiber";
-import { ChevronLeft, ChevronRight, Maximize, Minus, Plus, X } from "lucide-react";
+import { ChevronRight, Maximize, Minus, Plus, X } from "lucide-react";
 import { Suspense, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ACESFilmicToneMapping, Plane, Vector3 } from "three";
-import { StatusPill } from "@/components/ui";
+import { Button, StatusPill } from "@/components/ui";
 import { ExitStop, StopDrawn } from "@/components/world/exit";
 import { OPEN_ROLES, ROLE_INFO, can, type Permission, type Role } from "@/lib/access";
 import { cn } from "@/lib/cn";
@@ -29,9 +29,6 @@ const arrival = ({ pos, target }: Shot): [number, number, number] => [target[0] 
  * a title with fact cards for the current level, and a hint for what to click. Esc and the breadcrumbs step back;
  * the close button leaves the stop for the valley. A click that hits nothing does nothing, so a near miss never throws you out of a level.
  */
-/** Two ways to look at a stop: its stock, or the process inside it. One button moves to the other one. */
-export interface Modes { value: string; options: { value: string; label: string }[]; onChange: (v: string) => void }
-
 /** Set when the signed-in role may not see this stop's detail. */
 export interface Locked { role: Role; permission: Permission; what: string }
 const listed = new Intl.ListFormat("en-GB", { type: "disjunction" });
@@ -41,7 +38,7 @@ function LockedNote({ role, permission, what }: Locked) {
   return <div className="glass pointer-events-auto max-w-sm rounded-2xl p-5 text-center">
     <p className="font-semibold text-ink">{ROLE_INFO[role].label} cannot open {what}</p>
     <p className="mt-1 text-sm text-ink-2">Sign in as {listed.format(OPEN_ROLES.filter((r) => can(r, permission)).map((r) => ROLE_INFO[r].label))} to drill in here.</p>
-    <button type="button" onClick={switchRole} className="mt-4 min-h-10 rounded-full bg-accent px-5 text-sm font-medium text-accent-ink">Switch role</button>
+    <Button variant="primary" onClick={switchRole} className="mt-4">Switch role</Button>
   </div>;
 }
 
@@ -52,7 +49,7 @@ function Hint({ children, style }: { children: ReactNode; style: React.CSSProper
   return <p aria-hidden={!on} className={cn("fade-up glass pointer-events-none absolute left-1/2 max-w-[calc(100%-2rem)] -translate-x-1/2 truncate rounded-full px-4 py-1.5 text-xs text-ink-2 transition-opacity duration-700", !on && "opacity-0")} style={style}>{children}</p>;
 }
 
-export function ExplorerShell({ eyebrow, levels, depth, onDepth, title, subtitle, status, cards, aside, modes, locked, pad, floor = 7, outdoor = false, children }: {
+export function ExplorerShell({ eyebrow, levels, depth, onDepth, title, subtitle, status, cards, aside, details, locked, pad, floor = 7, children }: {
   /** Small line above the title, e.g. "Factory A · Packaging". */
   eyebrow: string;
   /** levels[0] is the stop itself. `depth` indexes into it. */
@@ -60,14 +57,13 @@ export function ExplorerShell({ eyebrow, levels, depth, onDepth, title, subtitle
   title: ReactNode; subtitle?: ReactNode; status?: { status: Status; label: string }; cards: Card[];
   /** Anything extra under the cards: a small chart, an alert. */
   aside?: ReactNode;
-  /** A switch between views of the same stop, shown under the eyebrow. */
-  modes?: Modes;
+  /** The full story of this level, in a card that scrolls. Wide screens only, and only while the side panel, which must carry the same, is folded. */
+  details?: ReactNode;
   /** Replaces the breadcrumbs and the hint with a note, because there is nothing to drill into. */
   locked?: Locked;
-  pad: Pad; floor?: number; /** Open ground, not inside a building. */ outdoor?: boolean; children: ReactNode;
+  pad: Pad; floor?: number; children: ReactNode;
 }) {
   const d = Math.min(depth, levels.length - 1), level = levels[d]!;
-  const other = modes?.options.find((o) => o.value !== modes.value);
   const exit = useContext(ExitStop), drawn = useContext(StopDrawn);
   useEffect(() => {
     const key = (e: KeyboardEvent) => { if (e.key === "Escape" && d > 0 && !(e.target instanceof HTMLInputElement)) onDepth(d - 1); };
@@ -96,13 +92,13 @@ export function ExplorerShell({ eyebrow, levels, depth, onDepth, title, subtitle
     </li>)}
   </ol>;
   // Its own backdrop: a soft spotlight on the podium, so nothing behind shows through.
-  return <div className="absolute inset-0" style={{ background: "radial-gradient(ellipse 70% 60% at 45% 55%, var(--surface), var(--scene-bg))" }}>
+  return <div className="hall absolute inset-0">
     {/* Measured by layout size, because the page scales in while it opens and a scaled measure would leave the picture, the labels and the clicks off by a few percent.
         Everything under the floor is cut away, so things parked below the podium are gone rather than showing at the bottom edge. */}
     <Canvas shadows dpr={[1, 1.75]} resize={{ offsetSize: true }} camera={{ position: arrival(level.shot), fov: 38, near: 0.05, far: 200 }} gl={{ antialias: true, toneMapping: ACESFilmicToneMapping }}
       style={{ touchAction: "none" }}
       onCreated={({ camera, gl }) => { camera.lookAt(...level.shot.target); gl.clippingPlanes = [new Plane(new Vector3(0, 1, 0), 0.06)]; }}>
-      <Studio radius={floor} outdoor={outdoor} />
+      <Studio radius={floor} />
       <ShotCamera shot={level.shot} frame={frame} view={view} onDrawn={drawn} />
       <Suspense fallback={null}>{children}</Suspense>
     </Canvas>
@@ -115,19 +111,18 @@ export function ExplorerShell({ eyebrow, levels, depth, onDepth, title, subtitle
       <p className="sr-only">{eyebrow}</p>
       <div className="flex flex-wrap items-center gap-2"><h2 className="text-2xl font-semibold tracking-tight text-ink">{title}</h2>{status && <StatusPill status={status.status}>{status.label}</StatusPill>}</div>
       {subtitle && cards.length === 0 && <p className="mt-0.5 max-w-sm text-sm text-ink-2 max-md:truncate">{subtitle}</p>}
-      {cards.length > 0 && <dl tabIndex={-1} className="mt-3 flex flex-wrap gap-1.5 max-md:pointer-events-auto max-md:mt-1.5 max-md:flex-nowrap max-md:overflow-x-auto">{cards.slice(0, 3).map((c) => <div key={c.label} className="glass rounded-lg px-2.5 py-1.5 shadow-none max-md:shrink-0 max-md:whitespace-nowrap max-md:py-1">
+      {cards.length > 0 && <dl tabIndex={-1} className="mt-3 flex flex-wrap gap-1.5 max-md:pointer-events-auto max-md:mt-1.5 no-bar max-md:flex-nowrap max-md:overflow-x-auto">{cards.slice(0, 3).map((c) => <div key={c.label} className="glass rounded-lg px-2.5 py-1.5 shadow-none max-md:shrink-0 max-md:whitespace-nowrap max-md:py-1">
         <dt className="text-[0.6875rem] font-medium uppercase tracking-wider text-ink-3">{c.label}</dt><dd className="text-sm font-medium tabular-nums text-ink">{c.value}</dd></div>)}</dl>}
-      {other && <button type="button" onClick={() => modes!.onChange(other.value)} className="glass pointer-events-auto mt-3 inline-flex min-h-9 items-center gap-1.5 rounded-full px-3.5 text-sm font-medium text-ink hover:text-accent max-md:mt-1.5">
-        {modes!.value !== modes!.options[0]!.value && <ChevronLeft className="size-4" aria-hidden />}{other.label}{modes!.value === modes!.options[0]!.value && <ChevronRight className="size-4" aria-hidden />}</button>}
       {/* Phones and short screens have no room for this over the scene; the panel carries the same facts. */}
       {aside && <div className="pointer-events-auto mt-3 max-w-sm max-md:hidden [@media(max-height:800px)]:hidden">{aside}</div>}
+      {details && pad.right === 0 && <section aria-label="About this step" tabIndex={0} className={cn("glass pointer-events-auto mt-3 w-72 max-xl:[--trail:48px] overflow-y-auto overscroll-contain p-3.5 max-md:hidden xl:w-80", pad.bottom > 200 && "[@media(max-height:800px)]:hidden")} style={{ maxHeight: `calc(100dvh - ${pad.top + pad.bottom + 136}px - var(--trail, 0px))` }}>{details}</section>}
     </div></div>
 
-    <button type="button" onClick={exit} aria-label="Close and go back to the whole valley" title="Close: back to the whole valley" className="glass absolute grid size-9 place-items-center rounded-full text-ink-2 hover:text-ink" style={{ top: pad.top + 14, right: pad.right + 16 }}><X className="size-4" aria-hidden /></button>
+    <Button variant="glass" size="icon-sm" onClick={exit} aria-label="Close and go back to the whole valley" title="Close: back to the whole valley" className="absolute" style={{ top: pad.top + 14, right: pad.right + 16 }}><X className="size-4" aria-hidden /></Button>
     <div role="group" aria-label="Camera" className="glass pointer-events-auto absolute grid rounded-full p-0.5 text-ink-2 max-md:hidden" style={{ top: pad.top + 58, right: pad.right + 16 }}>
-      <button type="button" onClick={() => zoomView(view.current, 0.8)} aria-label="Zoom in" title="Zoom in (or scroll)" className="grid size-8 place-items-center rounded-full hover:bg-surface-2 hover:text-ink"><Plus className="size-4" aria-hidden /></button>
-      <button type="button" onClick={() => zoomView(view.current, 1.25)} aria-label="Zoom out" title="Zoom out" className="grid size-8 place-items-center rounded-full hover:bg-surface-2 hover:text-ink"><Minus className="size-4" aria-hidden /></button>
-      <button type="button" onClick={() => resetView(view.current)} aria-label="Reset the view" title="Reset the view (drag to turn)" className="grid size-8 place-items-center rounded-full hover:bg-surface-2 hover:text-ink"><Maximize className="size-4" aria-hidden /></button>
+      <Button variant="ghost" size="icon-sm" onClick={() => zoomView(view.current, 0.8)} aria-label="Zoom in" title="Zoom in (or scroll)"><Plus className="size-4" aria-hidden /></Button>
+      <Button variant="ghost" size="icon-sm" onClick={() => zoomView(view.current, 1.25)} aria-label="Zoom out" title="Zoom out"><Minus className="size-4" aria-hidden /></Button>
+      <Button variant="ghost" size="icon-sm" onClick={() => resetView(view.current)} aria-label="Reset the view" title="Reset the view (drag to turn)"><Maximize className="size-4" aria-hidden /></Button>
     </div>
 
     {locked ? <div className="pointer-events-none absolute inset-0 grid place-items-center p-4" style={{ paddingRight: pad.right + 16, paddingTop: pad.top, paddingBottom: pad.bottom }}><LockedNote {...locked} /></div>

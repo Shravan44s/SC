@@ -1,5 +1,5 @@
 import { BufferGeometry } from "three";
-import { barn, bale, crate, gable, house, leafHeap, paints, worker, type BarnSkin } from "@/scenes/valley/land-farm";
+import { barn, bale, boards, crate, gable, house, leafHeap, paints, station as buyingStation, worker, type BarnSkin } from "@/scenes/valley/land-farm";
 import { Mass, blend, paint, rng, type V3 } from "@/scenes/valley/land-kit";
 import type { Palette } from "@/scenes/valley/palette";
 
@@ -29,39 +29,39 @@ export function yard(p: Palette, skin: BarnSkin, seed: number): BufferGeometry {
   return m.build();
 }
 
-/** The buying station all three clusters sell through, small: roof, scale, sorting table, bales. */
-export function station(p: Palette): BufferGeometry {
-  const m = new Mass(rng(9)), q = paints(p), w = 7, d = 4;
-  m.box(q.stone, [w, 0.22, d], [0, 0.11, 0], { bevel: 0.05 });
-  for (const x of [-3.2, 0, 3.2]) for (const z of [-1.7, 1.7]) m.box(q.wood, [0.2, 3.4, 0.2], [x, 1.8, z], { bevel: 0.03 });
-  m.at([0, 3.55, 0], [-0.12, 0, 0], () => m.sheet(q.tin, w + 0.8, d + 1, [0, 0, 0]));
-  m.box(q.steel, [1.6, 0.12, 1.5], [1.9, 0.28, 0.6], { bevel: 0.03 }); m.cyl(q.steel, 0.05, 0.06, 1.4, [2.9, 0.9, 0.2], undefined, 10); m.box(q.dark, [0.5, 0.34, 0.14], [2.9, 1.7, 0.2], { bevel: 0.04 }); m.box(q.lamp, [0.36, 0.16, 0.02], [2.9, 1.72, 0.28]);
-  bale(m, q, [1.9, 0.62, 0.6], 0.05);
-  m.box(q.wood, [2.6, 0.09, 1.1], [-1.6, 1, 0.6], { bevel: 0.02 }); for (const x of [-2.7, -0.5]) for (const z of [0.15, 1.05]) m.box(q.woodDark, [0.1, 0.8, 0.1], [x, 0.6, z]);
-  leafHeap(m, q.leaf, [-2.2, 1.05, 0.6], [0.8, 0.24, 0.8], 16); leafHeap(m, q.leaf, [-1, 1.05, 0.6], [0.8, 0.24, 0.8], 16);
-  for (let i = 0; i < 4; i++) for (let k = 0; k < 2; k++) bale(m, q, [-2.6 + i * 0.95, 0.5 + k * 0.54, -1.2], (i % 3) * 0.04);
-  worker(m, q, [-1.6, 0.22, 1.5], Math.PI, paint("#4d6f8f"));
-  return m.build();
-}
-
-/* ── A smallholding: one farmer's patch, curing shed and the grower at work. About 4 by 3.6 units. ── */
-export const HOLDING = { scale: 0.115 } as const;
+/** The buying station all three clusters sell through: the valley's own, with its scale, sorting table and stacked bales. About 12 by 7 units. */
+export function station(p: Palette): BufferGeometry { const m = new Mass(rng(9)); buyingStation(m, paints(p), [0, 0, 0]); return m.build(); }
+/* ── A smallholding: one farmer's patch, curing shed with leaf hung to dry, and the grower at work. About 4 by 3.6 units. ── */
+export const HOLDING = { w: 4, d: 3.6, scale: 0.135 } as const;
 /** Plants on the two ridges, in holding units. */
-export const HOLDING_PLANTS: V3[] = [0.6, 1.35].flatMap((z) => [-1.35, -0.45, 0.45, 1.35].map((x): V3 => [x, 0.2, z]));
+export const HOLDING_PLANTS: V3[] = [0.55, 1.3].flatMap((z) => [-1.5, -0.75, 0, 0.75, 1.5].map((x): V3 => [x, 0.2, z]));
+/** Where the farmer's bales stand, two wide, in holding units. */
+export const HOLDING_BALES: V3[] = Array.from({ length: 8 }, (_, i): V3 => [0.8 + (i % 2) * 0.72, 0.37 + Math.floor(i / 4) * 0.44, -1.2 + (Math.floor(i / 2) % 2) * 0.86]);
+export function holdingBale(p: Palette): BufferGeometry { const m = new Mass(rng(8)); bale(m, paints(p), [0, 0, 0], 0); return m.build(); }
 export function holding(p: Palette): BufferGeometry {
-  const m = new Mass(rng(31)), q = paints(p), soil = paint(blend(p.soil, p.grassDry, 0.12), { vary: 0.12 }), grass = paint(blend(p.grass, p.grassDry, 0.35), { vary: 0.1 });
-  m.box(grass, [4, 0.2, 3.6], [0, 0.0, 0], { bevel: 0.08 });
-  for (const z of [0.6, 1.35]) m.box(soil, [3.7, 0.2, 0.5], [0, 0.12, z], { bevel: 0.08 });
-  // Curing shed: board walls, tin gable, a dark door and a flue.
-  m.at([-0.9, 0, -0.85], undefined, () => {
-    m.box(q.stone, [1.8, 0.12, 1.6], [0, 0.12, 0]);
-    m.box(q.wood, [1.6, 1.3, 1.4], [0, 0.82, 0]); for (let i = 0; i < 5; i++) m.box(q.woodDark, [0.04, 1.3, 0.02], [-0.64 + i * 0.32, 0.82, 0.71]);
-    m.box(q.dark, [0.42, 0.8, 0.04], [0.3, 0.58, 0.72]);
-    gable(m, q, q.tin, 1.6, 1.4, 1.46, 0.55, 0.14);
-    m.cyl(q.steel, 0.07, 0.07, 1.2, [0.62, 2, -0.4], undefined, 8);
+  const m = new Mass(rng(31)), q = paints(p), soil = paint(blend(p.soil, p.grassDry, 0.12), { vary: 0.12 }), yardSoil = paint(blend(p.soil, p.grassDry, 0.45), { vary: 0.1 });
+  m.box(yardSoil, [HOLDING.w, 0.2, HOLDING.d], [0, 0, 0], { bevel: 0.08 });
+  for (const z of [0.55, 1.3]) m.box(soil, [3.8, 0.2, 0.5], [0, 0.12, z], { bevel: 0.08 });
+  // Curing shed: board walls, tin roof with a ridge vent, and an open front where the leaf hangs on its poles.
+  m.at([-0.8, 0, -0.95], undefined, () => {
+    m.box(q.stone, [2.1, 0.14, 1.5], [0, 0.12, 0], { bevel: 0.03 });
+    m.at([0, 0, -0.66], undefined, () => boards(m, q.wood, 1.9, 0.18, 1.4));
+    for (const x of [-0.92, 0.92]) m.at([x, 0, 0], [0, Math.PI / 2, 0], () => boards(m, q.wood, 1.34, 0.18, 1.4));
+    for (const x of [-0.92, 0, 0.92]) m.box(q.woodDark, [0.09, 1.45, 0.09], [x, 0.9, 0.66], { bevel: 0.01 });
+    m.box(q.dark, [1.78, 1.3, 0.03], [0, 0.86, -0.6]);
+    for (const y of [0.98, 1.42]) { m.bar(q.woodDark, [-0.9, y, 0.5], [0.9, y, 0.5], 0.025, 5); for (let i = 0; i < 9; i++) m.box(q.leaf, [0.15, 0.36, 0.05], [-0.76 + i * 0.19, y - 0.19, 0.5], { rot: [0, (i % 3) * 0.4 - 0.4, (i % 2) * 0.1 - 0.05] }); }
+    gable(m, q, q.tin, 1.9, 1.5, 1.58, 0.6, 0.16);
+    m.box(q.rust, [0.3, 0.16, 0.7], [0, 2.28, 0], { bevel: 0.03 });
+    m.cyl(q.steel, 0.07, 0.07, 1.3, [-0.72, 2, -0.4], undefined, 8); m.cyl(q.steel, 0.12, 0.05, 0.09, [-0.72, 2.68, -0.4], undefined, 8);
   });
-  crate(m, q, [0.5, 0.1, -1.1], 0.2, q.leaf);
-  worker(m, q, [-0.1, 0.1, 1.0], 0.6, paint("#a8483a"), 0.4);
+  // Firewood for the flue, a water barrel and the pallet the bales wait on.
+  for (let i = 0; i < 6; i++) m.cyl(q.bark, 0.07, 0.07, 0.5, [-1.86 + (i % 2) * 0.14 + (i > 3 ? 0.07 : 0), 0.17 + Math.floor(i / 2) * 0.12, -0.5], [Math.PI / 2, 0, 0], 7);
+  m.cyl(q.blue, 0.15, 0.15, 0.42, [0.42, 0.31, -0.35], undefined, 12);
+  for (let i = 0; i < 4; i++) m.box(q.wood, [1.6, 0.05, 0.3], [1.16, 0.13, -1.36 + i * 0.4]);
+  worker(m, q, [-0.38, 0.1, 0.94], 0.6, paint("#b4532f"), 0.4);
+  // Low post and rail fence round the patch.
+  for (const x of [-1.95, -0.65, 0.65, 1.95]) m.box(q.woodDark, [0.07, 0.5, 0.07], [x, 0.3, 1.74]);
+  m.bar(q.wood, [-1.95, 0.42, 1.74], [1.95, 0.42, 1.74], 0.022, 4);
   return m.build();
 }
 
@@ -79,17 +79,54 @@ export function baleStack(p: Palette, n: number, seed: number): BufferGeometry {
   return m.build();
 }
 
-/* ── Where the leaf goes: a green-leaf crate, a processed-leaf carton, a blend drum ── */
-export function lotCrate(p: Palette): BufferGeometry { const m = new Mass(rng(3)), q = paints(p); crate(m, q, [0, 0, 0], 0, q.leaf); return m.build(); }
-export function carton(p: Palette): BufferGeometry {
-  const m = new Mass(rng(4)), q = paints(p), board = paint(blend(p.cured, p.wall, 0.55), { vary: 0.04 }), tape = paint(blend(p.cured, p.wall, 0.25));
-  m.box(board, [0.9, 0.7, 0.9], [0, 0.35, 0], { bevel: 0.03 }); m.box(tape, [0.92, 0.02, 0.14], [0, 0.705, 0]); m.box(tape, [0.14, 0.5, 0.92], [0, 0.45, 0]);
-  m.box(q.wall, [0.3, 0.2, 0.01], [-0.22, 0.42, 0.455]);
+/* ── Where the leaf goes: one small model per step of its journey, each about 5 units wide on a round base ── */
+export const STEP_SCALE = 0.2;
+const wallBoard = (p: Palette) => paint(blend(p.cured, p.wall, 0.55), { vary: 0.05 });
+function cartonAt(m: Mass, p: Palette, at: V3) {
+  const tape = paint(blend(p.cured, p.wall, 0.25));
+  m.box(wallBoard(p), [0.86, 0.66, 0.86], [at[0], at[1] + 0.33, at[2]], { bevel: 0.03 }); m.box(tape, [0.88, 0.02, 0.14], [at[0], at[1] + 0.665, at[2]]); m.box(tape, [0.14, 0.4, 0.88], [at[0], at[1] + 0.44, at[2]]);
+}
+/** Green leaf waiting in open crates at the receiving store. */
+export function greenLot(p: Palette): BufferGeometry {
+  const m = new Mass(rng(3)), q = paints(p);
+  for (let i = 0; i < 3; i++) for (let k = 0; k < (i === 1 ? 3 : 2); k++) crate(m, q, [-1.05 + i * 1.05, k * 0.53, -0.5], (i - 1) * 0.06, k === (i === 1 ? 2 : 1) ? q.leaf : null);
+  crate(m, q, [-0.6, 0, 0.6], 0.2, q.leaf); crate(m, q, [0.65, 0, 0.55], -0.15, q.leaf);
+  worker(m, q, [1.65, 0, 0.5], -1.2, paint("#4d6f8f"), 0.1);
   return m.build();
 }
-export function drum(p: Palette): BufferGeometry {
+/** Threshing plant, small: hall with a sawtooth of roof lights, a dust cyclone and a duct, and a packed case at the door. */
+export function mill(p: Palette): BufferGeometry {
+  const m = new Mass(rng(6)), q = paints(p);
+  m.box(q.stone, [4.2, 0.14, 2.9], [0, 0.07, 0], { bevel: 0.04 });
+  m.box(q.wall, [2.9, 1.5, 2], [-0.4, 0.89, -0.2], { bevel: 0.03 }); m.box(q.brick, [2.94, 0.34, 2.04], [-0.4, 0.3, -0.2]);
+  gable(m, q, q.tin, 2.9, 2, 1.62, 0.55, 0.14);
+  m.box(q.dark, [0.8, 0.95, 0.06], [-0.9, 0.62, 0.81]); for (let i = 0; i < 5; i++) m.box(q.steel, [0.76, 0.02, 0.02], [-0.9, 0.28 + i * 0.18, 0.85]);
+  for (const x of [0, 0.55]) m.box(q.lamp, [0.36, 0.3, 0.04], [x, 1.1, 0.81]);
+  // Cyclone on legs, fed from the roof.
+  for (const x of [-0.26, 0.26]) for (const z of [-0.26, 0.26]) m.box(q.dark, [0.05, 1, 0.05], [1.65 + x, 0.6, -0.2 + z]);
+  m.cyl(q.steel, 0.38, 0.38, 0.8, [1.65, 1.8, -0.2], undefined, 18); m.cyl(q.steel, 0.38, 0.09, 0.6, [1.65, 1.1, -0.2], undefined, 18); m.cyl(q.dark, 0.16, 0.16, 0.2, [1.65, 2.28, -0.2], undefined, 12);
+  m.bar(q.steel, [0.3, 2, -0.2], [1.4, 2.05, -0.2], 0.1, 10);
+  cartonAt(m, p, [0.5, 0.14, 1.05]);
+  return m.build();
+}
+/** Ageing store: a bay of racking with packed cases, two levels high. */
+export function ageingBay(p: Palette): BufferGeometry {
+  const m = new Mass(rng(4)), q = paints(p), frame = paint(blend(p.accent, p.trim, 0.25), { metal: 0.3 }), beam = paint("#d9772b", { metal: 0.2 });
+  for (const x of [-1.6, 0, 1.6]) for (const z of [-0.5, 0.5]) m.box(frame, [0.1, 2.5, 0.1], [x, 1.25, z]);
+  for (const x of [-1.6, 0, 1.6]) for (const y of [0.5, 1.3, 2.1]) m.bar(frame, [x, y - 0.35, -0.5], [x, y + 0.3, 0.5], 0.03, 4);
+  for (const y of [0.14, 1.28]) for (const z of [-0.5, 0.5]) m.box(beam, [3.3, 0.12, 0.07], [0, y, z]);
+  for (const y of [0.2, 1.34]) for (const x of [-1.16, -0.4, 0.4, 1.16]) if (!(y > 1 && x > 1)) m.at([x, y, 0], undefined, () => { m.box(q.wood, [0.72, 0.08, 0.9], [0, 0.04, 0]); m.box(wallBoard(p), [0.66, 0.72, 0.82], [0, 0.44, 0], { bevel: 0.03 }); m.box(q.wall, [0.24, 0.16, 0.01], [0.12, 0.5, 0.415]); });
+  worker(m, q, [0.9, 0, 1.3], 2.6, paint("#d8862b"), 0.05);
+  return m.build();
+}
+/** Blending: drums of mixed leaf. */
+export function blendDrums(p: Palette): BufferGeometry {
   const m = new Mass(rng(5)), q = paints(p), body = paint(p.accent, { metal: 0.3 });
-  m.cyl(body, 0.42, 0.42, 1, [0, 0.5, 0], undefined, 24); for (const y of [0.04, 0.35, 0.65, 0.98]) m.cyl(q.steel, 0.44, 0.44, 0.05, [0, y, 0], undefined, 24);
-  m.cyl(q.steel, 0.07, 0.07, 0.04, [0.2, 1.01, 0.1], undefined, 10);
+  for (const [x, z, y] of [[-0.95, -0.3, 0], [0.05, -0.45, 0], [1.02, -0.25, 0], [-0.45, 0.6, 0], [0.55, 0.6, 0], [-0.45, -0.38, 1.02]] as const) {
+    m.cyl(body, 0.44, 0.44, 1, [x, y + 0.5, z], undefined, 24); for (const h of [0.04, 0.35, 0.65, 0.98]) m.cyl(q.steel, 0.46, 0.46, 0.05, [x, y + h, z], undefined, 24);
+    if (y || z > 0.5) leafHeap(m, q.leaf, [x, y + 1, z], [0.7, 0.16, 0.7], 10);
+  }
   return m.build();
 }
+/** The round base each step stands on. */
+export function stepBase(p: Palette): BufferGeometry { const m = new Mass(rng(2)), q = paints(p); m.cyl(q.stone, 2.75, 2.85, 0.16, [0, 0.02, 0], undefined, 48); return m.build(); }

@@ -159,6 +159,15 @@ export interface BoardAction {
 }
 export interface ActionBoardView { actions: BoardAction[]; totalUsd: number; sources: Source[] }
 
+/* GET /api/alerts   (filtered to the caller's role; polled, so a new id is a new alert) */
+export type AlertKind = "high_risk" | "wet_delivery";
+export interface LiveAlert {
+  /** Stable for one event: the same lot or delivery keeps its id on every call. */
+  id: string; kind: AlertKind; severity: "bad" | "warn"; /** The day it happened. Null when the records cannot tell. */ at: string | null;
+  title: string; detail: string; action: string; href: string; permission: Permission;
+}
+export interface AlertsView { asOf: string; alerts: LiveAlert[]; sources: Source[] }
+
 /* GET /api/suppliers */
 /** One supplier's record: a cluster, or a farmer inside it. Scored on what buying and threshing show about their leaf. */
 export interface SupplierScore {
@@ -168,3 +177,38 @@ export interface SupplierScore {
   score: number; status: Status; statusLabel: string; parts: { label: string; points: number; max: number; detail: string }[]; note: string;
 }
 export interface SupplierView { clusters: SupplierScore[]; farmers: SupplierScore[]; factoryWastePct: number; threshingLossPct: number; sources: Source[] }
+
+/* GET /api/seasons */
+export type SeasonMeasure = "moisture" | "wet" | "score" | "weight";
+/** "none": no delivery this crop yet. "new": nothing last crop to compare with. Weight never gets better or worse, as the plan sets it. */
+export type SeasonVerdict = "better" | "same" | "worse" | "none" | "new";
+/** One crop's leaf from a cluster or farmer. Averages are weighted by kilos. */
+export interface SeasonFigures { deliveries: number; wetDeliveries: number; farmers: number; kg: number; moisturePct: number; wetSharePct: number; qualityScore: number; /** Null until threshed. */ threshingLossPct: number | null }
+export interface SeasonRow {
+  id: string; name: string; clusterId: string; /** Null when nothing was delivered that crop, never a row of zeros. */ last: SeasonFigures | null; now: SeasonFigures | null;
+  /** This crop less last crop, from the rounded figures. Null unless both exist. */ change: Record<SeasonMeasure, number> | null;
+  verdict: Record<Exclude<SeasonMeasure, "weight">, SeasonVerdict>;
+}
+export interface SeasonView {
+  lastCrop: number; thisCrop: number; /** This crop's buying plan. Null when there is none. */ planKg: number | null;
+  headline: string; detail: string; /** The cluster the headline is about. */ leadId: string;
+  /** A smaller change than this counts as the same. */ deadBand: Record<Exclude<SeasonMeasure, "weight">, number>;
+  total: SeasonRow; clusters: SeasonRow[]; farmers: SeasonRow[]; sources: Source[];
+}
+
+/* GET /api/report   (filtered to the caller's role; GET /api/report/pdf draws the same data on one A4 page) */
+export type ReportFigureId = "bought" | "wet" | "store" | "risk";
+/** `change` is only set where dated records give the week before. Stock and risk have no history, so they never show one. */
+export interface ReportFigure { id: ReportFigureId; label: string; value: number; display: string; detail: string; change: string | null; bad: boolean }
+export interface ReportAction { id: string; title: string; step: string; valueUsd: number; due: string | null }
+export interface ReportDelivery { id: string; day: string; farmer: string; cluster: string; kg: number; moisturePct: number; wet: boolean }
+export interface ReportLoss { name: JourneyStage["name"]; lossPct: number; plannedLoss: boolean }
+export interface ReportView {
+  asOf: string; from: string; to: string; range: string; role: Role; roleLabel: string; fileName: string; headline: string;
+  figures: ReportFigure[]; actions: ReportAction[];
+  /** Null when the role sees no buying data. `note` sums up what the rows leave out. */
+  week: { deliveries: ReportDelivery[]; note: string | null } | null;
+  /** The lot whose ageing window closes soonest, in words. */ nextLot: string | null;
+  /** Every lot so far, not just this week. Null when the role does not see losses. */ loss: { stages: ReportLoss[]; note: string } | null;
+  sources: Source[];
+}

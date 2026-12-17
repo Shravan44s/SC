@@ -319,6 +319,9 @@ export function generateDataset() {
     });
   });
 
+  // Crop 2026 leaf still comes in. The last two deliveries, this week from Cluster 3, arrived wet.
+  baleCards.filter((b) => b.lotId === lotId(38)).slice(-2).forEach((b, k) => Object.assign(b, { boughtOn: addDays(AS_OF, k - 2), moisturePct: k ? 16.2 : 15.8, qualityScore: k ? 74.5 : 77 }));
+
   /* ── Packaging and stamps ──────────────────────────────── */
   const PACK_CHANGE = "2027-02-01";
   const BOM: Record<string, number> = { FOIL: 1.6, FILM: 0.35, FILTER: 3.4, PAPER: 1.22, STAMP: 1.005 };

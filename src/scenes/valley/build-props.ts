@@ -3,32 +3,117 @@ import type { Mason, Mat } from "./build-mason";
 type V = readonly [number, number, number];
 const FLAT: V = [Math.PI / 2, 0, 0], ALONG: V = [0, 0, Math.PI / 2];
 
+/** Road wheel: tyre with a raised tread, dished rim, hub and wheel nuts on the outer side. */
 function wheel(k: Mason, x: number, z: number, r = 0.33, w = 0.22) {
-  k.cyl("rubber", r, r, w, [x, r, z], FLAT, 14).cyl("steel", r * 0.55, r * 0.55, w + 0.02, [x, r, z], FLAT, 10);
+  const out = Math.sign(z) || 1, face = z + out * (w / 2);
+  k.cyl("rubber", r * 0.96, r * 0.96, w, [x, r, z], FLAT, 24).cyl("dark", r, r, w * 0.72, [x, r, z], FLAT, 24);
+  k.cyl("steel", r * 0.64, r * 0.64, w + 0.02, [x, r, z], FLAT, 20).cyl("trim", r * 0.52, r * 0.52, w + 0.03, [x, r, z], FLAT, 18).cyl("galv", r * 0.24, r * 0.3, w + 0.07, [x, r, z], FLAT, 12);
+  for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; k.cyl("steel", 0.016, 0.016, 0.03, [x + Math.cos(a) * r * 0.4, r + Math.sin(a) * r * 0.4, face + out * 0.02], FLAT, 5); }
 }
-/** Tractor and cab front, facing +X. Origin under the rear of the cab. */
+/** Twin wheels on one side of a driven axle. */
+function twin(k: Mason, x: number, s: number) { wheel(k, x, s * 0.74, 0.33, 0.2); k.cyl("rubber", 0.32, 0.32, 0.19, [x, 0.33, s * 0.51], FLAT, 18); }
+/** Curved mudguard over a wheel. */
+function guard(k: Mason, mat: Mat, x: number, z: number, r = 0.33, w = 0.25) {
+  for (let i = 0; i < 7; i++) { const a = 0.25 + (i / 6) * (Math.PI - 0.5), R = r + 0.07; k.box(mat, [0.19, 0.03, w], [x + Math.cos(a) * R, r + Math.sin(a) * R, z], 0, [0, 0, a + Math.PI / 2]); }
+}
+/** Truck cab, facing +X. Origin under the rear of the cab. */
 function cab(k: Mason, x: number, body: Mat) {
-  k.prism(body, [[0, 0.5], [1.25, 0.5], [1.3, 1.15], [1.12, 2.05], [0.95, 2.12], [0, 2.12]], 1.62, [x, 0, 0]);
-  k.box("windscreen", [0.05, 0.7, 1.42], [x + 1.222, 1.6, 0], 0.01, [0, 0, 0.197]).box("dark", [0.06, 0.34, 1.3], [x + 1.3, 0.86, 0], 0.01);
+  k.prism(body, [[0, 0.62], [1.27, 0.62], [1.3, 1.15], [1.12, 2.05], [0.95, 2.12], [0, 2.12]], 1.62, [x, 0, 0]);
+  k.box("dark", [0.04, 0.76, 1.5], [x + 1.213, 1.6, 0], 0.01, [0, 0, 0.197]).box("windscreen", [0.05, 0.7, 1.42], [x + 1.224, 1.6, 0], 0.01, [0, 0, 0.197]);
+  // Grille with slats and a badge, bumper, number plate and wipers.
+  k.box("dark", [0.06, 0.4, 0.92], [x + 1.29, 0.92, 0], 0.015).box("trim", [0.2, 0.3, 1.66], [x + 1.27, 0.5, 0], 0.05).box("dark", [0.14, 0.08, 1.5], [x + 1.25, 0.33, 0], 0.02).box("white", [0.012, 0.1, 0.36], [x + 1.378, 0.5, 0], 0);
+  for (let i = 0; i < 5; i++) k.box("steel", [0.03, 0.025, 0.88], [x + 1.325, 0.77 + i * 0.075, 0], 0);
+  k.cyl("steel", 0.075, 0.075, 0.03, [x + 1.345, 0.96, 0], ALONG, 16);
+  // Sun visor, roof deflector and marker lights.
+  k.box("windscreen", [0.22, 0.03, 1.5], [x + 1.2, 2.1, 0], 0.01, [0, 0, -0.3]).prism(body, [[0.05, 2.12], [0.95, 2.12], [0.3, 2.45], [0.05, 2.45]], 1.5, [x, 0, 0]).box("dark", [1.36, 0.2, 1.5], [x + 0.62, 0.5, 0], 0.03);
+  for (const z of [-0.6, -0.2, 0.2, 0.6]) k.box("yellow", [0.07, 0.04, 0.1], [x + 0.97, 2.14, z], 0.01);
   for (const s of [-1, 1]) {
-    k.box("windscreen", [0.62, 0.52, 0.05], [x + 0.7, 1.64, s * 0.8], 0.01).box("lamp", [0.04, 0.12, 0.26], [x + 1.31, 0.64, s * 0.6], 0.01).box("dark", [0.1, 0.36, 0.14], [x + 1.16, 1.66, s * 0.95], 0.02);
-    wheel(k, x + 0.72, s * 0.72);
+    k.box("dark", [0.015, 0.46, 0.018], [x + 1.275, 1.45, s * 0.3], 0, [s * 0.5, 0, 0.197]);
+    // Headlamp cluster: housing, main beam, indicator; fog lamp in the bumper.
+    k.box("dark", [0.08, 0.2, 0.32], [x + 1.275, 0.8, s * 0.63], 0.02).box("lamp", [0.03, 0.12, 0.19], [x + 1.322, 0.8, s * 0.6], 0.01).box("yellow", [0.03, 0.12, 0.07], [x + 1.322, 0.8, s * 0.74], 0.01).box("lamp", [0.02, 0.07, 0.13], [x + 1.375, 0.46, s * 0.6], 0.008);
+    // Door: window in its rubber, shut lines, handle and a coloured sill.
+    k.box("dark", [0.7, 0.58, 0.03], [x + 0.66, 1.62, s * 0.802], 0.01).box("windscreen", [0.62, 0.5, 0.05], [x + 0.66, 1.62, s * 0.803], 0.01);
+    for (const d of [0.2, 1.08]) k.box("dark", [0.014, 1.14, 0.012], [x + d, 1.4, s * 0.811], 0);
+    k.box("dark", [0.9, 0.014, 0.012], [x + 0.64, 1.97, s * 0.811], 0).box("steel", [0.15, 0.035, 0.04], [x + 0.32, 1.2, s * 0.825], 0.008).box("steel", [0.02, 0.6, 0.02], [x + 0.1, 1.45, s * 0.835], 0);
+    // Mirrors on their arms: a tall one and a wide-angle one below.
+    for (const y of [1.5, 1.86]) k.box("dark", [0.03, 0.025, 0.2], [x + 1.12, y, s * 0.88], 0);
+    k.box("dark", [0.1, 0.34, 0.16], [x + 1.12, 1.72, s * 0.99], 0.03).box("steel", [0.012, 0.28, 0.12], [x + 1.066, 1.72, s * 0.99], 0).box("dark", [0.09, 0.13, 0.15], [x + 1.12, 1.45, s * 0.99], 0.03);
+    // Entry steps behind the wheel.
+    k.box("dark", [0.3, 0.36, 0.14], [x + 0.17, 0.46, s * 0.73], 0.02); for (const y of [0.34, 0.54]) k.box("galv", [0.27, 0.025, 0.05], [x + 0.17, y, s * 0.815], 0);
+    guard(k, "dark", x + 0.72, s * 0.72); wheel(k, x + 0.72, s * 0.72);
   }
-  k.box("dark", [1.4, 0.18, 1.5], [x + 0.62, 0.42, 0], 0.03).prism(body, [[0.05, 2.12], [0.95, 2.12], [0.3, 2.45], [0.05, 2.45]], 1.5, [x, 0, 0]);
+  // Exhaust stack with its heat shield, behind the cab.
+  k.cyl("galv", 0.05, 0.05, 1.85, [x - 0.08, 1.6, 0.66], undefined, 12).cyl("trim", 0.072, 0.072, 0.8, [x - 0.08, 1.35, 0.66], undefined, 12).cyl("dark", 0.04, 0.04, 0.02, [x - 0.08, 2.535, 0.66], undefined, 10);
+}
+/** Convex leaf outline for the side of a truck. */
+const EMBLEM = Array.from({ length: 18 }, (_, i): readonly [number, number] => {
+  // Two arcs meeting in a point at each end, tilted the way the midrib runs.
+  const top = i < 9, u = (top ? i : i - 9) / 9, a = (top ? 1 - 2 * u : 2 * u - 1) * 0.55, b = (top ? 1 : -1) * 0.25 * (1 - (a / 0.55) ** 2);
+  return [a * 0.94 - b * 0.34, a * 0.34 + b * 0.94];
+});
+/** Freight body from `x0` (rear doors) to `x1`, floor at `y0`: framed, with the leaf mark, marker lights and locking doors. */
+function freight(k: Mason, box: Mat, body: Mat, x0: number, x1: number, y0: number, h: number, w: number) {
+  const l = x1 - x0, x = (x0 + x1) / 2, y = y0 + h / 2;
+  k.box(box, [l, h, w], [x, y, 0], 0.04).box("steel", [l + 0.04, 0.09, w + 0.05], [x, y0, 0], 0.01);
+  k.prism("green", EMBLEM.map(([a, b]) => [a * 1.2, b * 1.2] as const), w + 0.03, [x + l * 0.12, y + 0.12, 0]).box("white", [1.1, 0.025, w + 0.045], [x + l * 0.12, y + 0.12, 0], 0, [0, 0, 0.347]);
+  k.box("dark", [0.03, h - 0.08, w - 0.06], [x0 - 0.01, y, 0], 0);
+  for (const s of [-1, 1]) {
+    const z = s * (w / 2);
+    k.box(body, [l - 0.12, 0.16, 0.02], [x, y0 + 0.24, z + s * 0.006], 0).box("galv", [l + 0.02, 0.06, 0.05], [x, y0 + h, z], 0.01);
+    for (const e of [x0, x1]) k.box("galv", [0.07, h, 0.07], [e, y, z], 0.015);
+    // Reflective tape and side marker lights along the floor line.
+    const n = Math.round(l / 0.34);
+    for (let i = 0; i < n; i++) k.box(i % 2 ? "white" : "lampRed", [0.2, 0.035, 0.012], [x0 + ((i + 0.5) / n) * l, y0, z + s * 0.03], 0);
+    for (let i = 0; i < 3; i++) k.box("yellow", [0.08, 0.045, 0.03], [x0 + 0.5 + (i * (l - 1)) / 2, y0 - 0.075, z], 0.008);
+    // One door leaf: panel, two locking bars with handles, hinges, top light.
+    k.box(box, [0.03, h - 0.14, w / 2 - 0.08], [x0 - 0.03, y, s * (w / 4 - 0.005)], 0.01);
+    for (const b of [0.14, 0.52]) { k.cyl("galv", 0.018, 0.018, h - 0.1, [x0 - 0.065, y, s * b], undefined, 8); for (const e of [-1, 1]) k.box("steel", [0.05, 0.06, 0.07], [x0 - 0.06, y + e * (h / 2 - 0.14), s * b], 0.01); k.box("steel", [0.03, 0.03, 0.2], [x0 - 0.085, y0 + 0.55, s * (b + 0.08)], 0.005); }
+    for (let i = 0; i < 4; i++) k.box("steel", [0.06, 0.05, 0.1], [x0 - 0.035, y0 + 0.2 + (i * (h - 0.4)) / 3, s * (w / 2 - 0.02)], 0.008);
+    k.box("lampRed", [0.03, 0.04, 0.12], [x0 - 0.04, y0 + h - 0.01, s * (w / 2 - 0.16)], 0);
+  }
+}
+/** Rear end under the body: crash bar, light clusters, plate and mud flaps. */
+function tail(k: Mason, x: number, y: number) {
+  k.box("trim", [0.1, 0.13, 1.7], [x + 0.04, y - 0.24, 0], 0.02).box("hazard", [0.012, 0.09, 0.8], [x - 0.018, y - 0.24, 0], 0).box("white", [0.012, 0.09, 0.32], [x - 0.02, y - 0.1, 0], 0);
+  for (const s of [-1, 1]) {
+    k.box("dark", [0.05, 0.13, 0.4], [x + 0.02, y - 0.11, s * 0.62], 0.01).box("lampRed", [0.02, 0.09, 0.15], [x - 0.012, y - 0.11, s * 0.71], 0.004).box("yellow", [0.02, 0.09, 0.09], [x - 0.012, y - 0.11, s * 0.575], 0.004).box("white", [0.02, 0.09, 0.07], [x - 0.012, y - 0.11, s * 0.48], 0.004);
+    k.box("trim", [0.05, 0.3, 0.06], [x + 0.1, y - 0.14, s * 0.35], 0).box("rubber", [0.02, 0.4, 0.42], [x + 0.24, 0.35, s * 0.63], 0).box("white", [0.008, 0.05, 0.3], [x + 0.226, 0.22, s * 0.63], 0);
+  }
+}
+/** Rails between the axles that keep people out from under the truck. */
+function sideRails(k: Mason, x: number, l: number, n: number) {
+  for (const s of [-1, 1]) { for (const y of [0.36, 0.5, 0.64]) k.box("galv", [l, 0.055, 0.03], [x, y, s * 0.83], 0.008); for (let i = 0; i < n; i++) k.box("trim", [0.05, 0.36, 0.04], [x - l / 2 + 0.12 + (i * (l - 0.24)) / (n - 1), 0.52, s * 0.8], 0); }
+}
+/** Fuel tank with straps and cap, hung on the chassis at one side. */
+function tank(k: Mason, x: number, z: number, l = 0.7) {
+  k.cyl("galv", 0.2, 0.2, l, [x, 0.47, z], ALONG, 18).cyl("dark", 0.04, 0.04, 0.05, [x + l * 0.3, 0.68, z], undefined, 10); for (const s of [-1, 1]) k.cyl("trim", 0.208, 0.208, 0.04, [x + s * l * 0.3, 0.47, z], ALONG, 18);
 }
 /** Rigid box truck, 5.4 long, nose towards +X and rear doors at x = -2.7. */
 export function boxTruck(k: Mason, body: Mat = "accent") {
-  k.box("truckBox", [3.8, 1.75, 1.75], [-0.75, 1.62, 0], 0.04).box("dark", [5, 0.14, 0.9], [-0.1, 0.62, 0], 0.02).box("steel", [3.84, 0.06, 1.79], [-0.75, 0.76, 0], 0.01).box("trim", [0.05, 1.6, 1.6], [-2.66, 1.62, 0], 0.01);
-  for (const s of [-1, 1]) { for (const x of [-2, -1.28]) wheel(k, x, s * 0.72); k.box("galv", [1.3, 0.3, 0.05], [0.2, 0.5, s * 0.84], 0.01).box("lampRed", [0.03, 0.1, 0.2], [-2.68, 0.62, s * 0.66], 0); }
+  freight(k, "truckBox", body, -2.62, 1.13, 0.76, 1.74, 1.74); tail(k, -2.66, 0.72);
+  for (const s of [-1, 1]) { k.box("dark", [4.9, 0.14, 0.08], [-0.1, 0.64, s * 0.34], 0.01); for (const x of [-2, -1.28]) { twin(k, x, s); k.box("dark", [0.62, 0.03, 0.4], [x, 0.7, s * 0.62], 0); } }
+  for (const x of [-2, -1.28]) k.cyl("trim", 0.07, 0.07, 1.2, [x, 0.33, 0], FLAT, 10);
+  k.pipe("trim", 0.045, [[1.5, 0.5, 0], [-1.28, 0.36, 0]], 8);
+  sideRails(k, -0.02, 1.5, 3); tank(k, 0.96, -0.6, 0.5);
+  // Cooling unit over the cab.
+  k.box("white", [0.26, 0.62, 1.2], [1.27, 2.2, 0], 0.05).box("dark", [0.02, 0.2, 0.8], [1.405, 2.36, 0], 0);
   cab(k, 1.35, body);
 }
 /** Articulated lorry, 8.1 long. Trailer rear at x = -4.1, nose at +4. */
 export function semi(k: Mason, body: Mat = "accent", box: Mat = "truckBox") {
-  k.box(box, [5.9, 1.95, 1.78], [-1.15, 1.78, 0], 0.04).box("steel", [5.94, 0.07, 1.82], [-1.15, 0.8, 0], 0.01).box("dark", [5.2, 0.14, 0.8], [-0.9, 0.68, 0], 0.02).box("dark", [1.2, 0.2, 1], [1.9, 0.52, 0], 0.03).box("trim", [0.04, 1.8, 1.62], [-4.1, 1.78, 0], 0.01);
+  freight(k, box, body, -4.02, 1.78, 0.8, 1.94, 1.78); tail(k, -4.07, 0.76);
   for (const s of [-1, 1]) {
-    for (const x of [-3.4, -2.7, -2, 1.75]) wheel(k, x, s * 0.72);
-    k.box("galv", [2.4, 0.34, 0.04], [-0.3, 0.56, s * 0.84], 0.01).box("steel", [0.08, 0.5, 0.08], [1, 0.4, s * 0.5], 0.01).box("lampRed", [0.03, 0.1, 0.2], [-4.13, 0.72, s * 0.66], 0);
+    for (const x of [-3.4, -2.7, -2]) wheel(k, x, s * 0.74); twin(k, 1.75, s); guard(k, "dark", 1.75, s * 0.64, 0.33, 0.44);
+    k.box("dark", [2.3, 0.03, 0.3], [-2.7, 0.71, s * 0.72], 0).box("dark", [5.3, 0.14, 0.08], [-1.2, 0.69, s * 0.34], 0.01).box("dark", [2.4, 0.16, 0.08], [2, 0.5, s * 0.32], 0.01);
+    // Landing legs with feet and their cross brace.
+    k.box("steel", [0.1, 0.5, 0.1], [0.8, 0.5, s * 0.5], 0.01).box("steel", [0.07, 0.24, 0.07], [0.8, 0.2, s * 0.5], 0.01).box("trim", [0.24, 0.03, 0.2], [0.8, 0.08, s * 0.5], 0).pipe("trim", 0.02, [[0.8, 0.35, s * 0.5], [0.35, 0.7, s * 0.4]], 6);
   }
+  for (const x of [-3.4, -2.7, -2, 1.75]) k.cyl("trim", 0.07, 0.07, 1.2, [x, 0.33, 0], FLAT, 10);
+  k.box("steel", [0.05, 0.05, 1], [0.8, 0.45, 0], 0).cyl("dark", 0.36, 0.36, 0.06, [1.7, 0.71, 0], undefined, 18);
+  sideRails(k, -0.5, 1.9, 4); tank(k, 2.36, -0.64, 0.46); tank(k, 2.36, 0.64, 0.46);
+  // Spare wheel under the trailer, cooling unit on its nose, and the air and power lines to the cab.
+  k.cyl("rubber", 0.3, 0.3, 0.18, [0.2, 0.52, 0], undefined, 18).box("white", [0.3, 1, 1.36], [1.95, 2.1, 0], 0.05).box("dark", [0.02, 0.36, 1], [2.105, 2.28, 0], 0).cyl("trim", 0.2, 0.2, 0.03, [2.11, 1.82, 0], ALONG, 16);
+  (["red", "accent", "dark"] as const).forEach((m, i) => k.pipe(m, 0.018, [[2.54, 1.35, i * 0.12 - 0.12], [2.3, 0.98, i * 0.14 - 0.14], [2.02, 1.05, i * 0.14 - 0.14], [1.8, 1.3, i * 0.12 - 0.12]], 6));
   cab(k, 2.55, body);
 }
 /** Counterbalance forklift, forks towards +X. `load` adds a case on the forks. */
@@ -85,7 +170,12 @@ export function worker(k: Mason, x: number, y: number, z: number, turn = 0, seat
 export function car(k: Mason) {
   k.prism("tint", [[-1.42, 0.24], [1.4, 0.24], [1.45, 0.5], [1.32, 0.62], [0.62, 0.7], [-1.36, 0.72], [-1.45, 0.56]], 1.16, [0, 0, 0]);
   k.prism("windscreen", [[-1.16, 0.7], [0.64, 0.69], [0.16, 1.02], [-0.78, 1.04]], 1, [0, 0, 0]).prism("tint", [[-0.76, 1.02], [0.14, 1], [0.1, 1.05], [-0.72, 1.07]], 0.94, [0, 0, 0]);
-  for (const s of [-1, 1]) { for (const x of [-0.9, 0.9]) k.cyl("rubber", 0.21, 0.21, 0.16, [x, 0.21, s * 0.52], FLAT, 12).cyl("steel", 0.12, 0.12, 0.17, [x, 0.21, s * 0.52], FLAT, 8); k.box("white", [0.04, 0.08, 0.22], [1.42, 0.5, s * 0.4], 0).box("red", [0.04, 0.08, 0.22], [-1.42, 0.58, s * 0.4], 0); }
+  k.box("dark", [0.03, 0.12, 0.6], [1.43, 0.5, 0], 0).box("white", [0.01, 0.07, 0.26], [1.45, 0.36, 0], 0).box("white", [0.01, 0.07, 0.26], [-1.445, 0.46, 0], 0); for (const x of [-1.42, 1.4]) k.box("dark", [0.08, 0.1, 1.14], [x, 0.27, 0], 0.02);
+  for (const s of [-1, 1]) {
+    for (const x of [-0.9, 0.9]) { k.cyl("dark", 0.25, 0.25, 0.02, [x, 0.25, s * 0.575], FLAT, 16).cyl("rubber", 0.21, 0.21, 0.16, [x, 0.21, s * 0.53], FLAT, 18).cyl("steel", 0.14, 0.14, 0.17, [x, 0.21, s * 0.53], FLAT, 12).cyl("dark", 0.05, 0.05, 0.18, [x, 0.21, s * 0.53], FLAT, 8); }
+    k.box("lamp", [0.04, 0.08, 0.22], [1.41, 0.52, s * 0.42], 0).box("lampRed", [0.04, 0.08, 0.22], [-1.42, 0.6, s * 0.42], 0).box("tint", [0.1, 0.08, 0.12], [0.46, 0.76, s * 0.6], 0.02);
+    for (const x of [-0.82, -0.18, 0.5]) k.box("dark", [0.012, 0.4, 0.008], [x, 0.49, s * 0.582], 0); for (const x of [-0.62, 0.02]) k.box("steel", [0.11, 0.02, 0.02], [x, 0.62, s * 0.586], 0); k.box("tint", [0.05, 0.32, 0.03], [-0.26, 0.86, s * 0.495], 0);
+  }
 }
 export function lampPost(k: Mason, x: number, z: number, h = 4.6, turn = 0) {
   k.at([x, 0, z], turn, (t) => t.cyl("concrete", 0.2, 0.24, 0.3, [0, 0.15, 0], undefined, 8).cyl("galv", 0.04, 0.07, h, [0, h / 2, 0], undefined, 8).box("galv", [0.07, 0.05, 1.1], [0, h, 0.5], 0.01).box("trim", [0.24, 0.07, 0.5], [0, h - 0.01, 1], 0.02).box("lamp", [0.18, 0.03, 0.42], [0, h - 0.055, 1], 0));

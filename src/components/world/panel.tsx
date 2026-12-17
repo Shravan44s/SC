@@ -1,7 +1,7 @@
 "use client";
 import type { UseQueryResult } from "@tanstack/react-query";
 import { PanelRightClose } from "lucide-react";
-import { Segmented, Skeleton, StatusPill } from "@/components/ui";
+import { Button, Segmented, Skeleton, StatusPill } from "@/components/ui";
 import type { Role } from "@/lib/access";
 import type { OverviewView } from "@/lib/contracts";
 import { cn } from "@/lib/cn";
@@ -39,14 +39,14 @@ export function Panel({ role, where, go, overview, data }: { role: Role; where: 
   const Content = view ? CONTENT[view.id] : undefined;
   const props: PanelProps = { role, where, go, data, overview: overview.data };
   return <section aria-label={stop ? STOP_INFO[stop].label : at === "world" ? "At a glance" : "Needs attention"} className="glass pointer-events-auto flex max-h-full flex-col overflow-hidden md:h-full max-md:max-h-[46dvh] max-md:rounded-b-none max-md:border-x-0 max-md:border-b-0">
-    {at !== "world" && <nav aria-label="Stops" className="flex shrink-0 gap-1 overflow-x-auto border-b border-line p-1.5 md:hidden">{STOPS.map((s) => <button key={s} type="button" aria-current={s === at ? "step" : undefined} onClick={() => go({ at: s })} className={cn("min-h-11 shrink-0 rounded-control px-3 text-sm font-medium text-ink-2", s === at && "bg-accent-soft text-ink")}>{STOP_INFO[s].short}</button>)}</nav>}
-    <header className="flex shrink-0 items-start justify-between gap-3 border-b border-line px-4 py-3.5 sm:px-5 max-md:py-2.5">
+    {at !== "world" && <nav aria-label="Stops" className="no-bar flex shrink-0 gap-1 overflow-x-auto border-b border-line p-1.5 md:hidden">{STOPS.map((s) => <button key={s} type="button" aria-current={s === at ? "step" : undefined} onClick={() => go({ at: s })} className={cn("min-h-11 shrink-0 rounded-full px-4 text-sm font-medium text-ink-2", s === at && "bg-accent-soft text-ink")}>{STOP_INFO[s].short}</button>)}</nav>}
+    <header className="flex shrink-0 items-start justify-between gap-3 border-b border-line px-4 py-2.5 sm:px-5">
       <div className="min-w-0">
-        {stop ? <><h1 className="text-lg font-semibold leading-tight">{STOP_INFO[stop].label}</h1></>
-          : <p className="py-1.5 text-xs font-semibold uppercase tracking-wider text-ink-3">{at === "world" ? "At a glance" : "Needs attention"}</p>}
+        {stop ? <><h1 className="flex items-center text-lg font-semibold leading-tight md:min-h-9">{STOP_INFO[stop].label}</h1></>
+          : <p className="flex min-h-9 items-center text-xs font-semibold uppercase tracking-wider text-ink-3">{at === "world" ? "At a glance" : "Needs attention"}</p>}
         {stop && can(role, "genealogy") && <TrackThis stop={stop} path={pathOf(where)} />}
       </div>
-      <button type="button" onClick={() => setPanelOpen(false)} aria-label="Hide the side panel" title="Hide the side panel" className="-mr-1.5 grid size-8 shrink-0 place-items-center rounded-full text-ink-3 transition-colors hover:bg-surface-2 hover:text-ink max-md:hidden"><PanelRightClose className="size-4" aria-hidden /></button>
+      <Button variant="ghost" size="icon-sm" onClick={() => setPanelOpen(false)} aria-label="Hide the side panel" title="Hide the side panel" className="-mr-1.5 max-md:hidden"><PanelRightClose className="size-4" aria-hidden /></Button>
     </header>
     {views.length > 1 && <div className="shrink-0 px-4 pt-3 sm:px-5"><Segmented label="What to show" options={views.map((v) => ({ value: v.id, label: v.label }))} value={view!.id} onChange={(v) => go({ at, view: v })} /></div>}
     <div tabIndex={0} className="fade-up min-h-0 overflow-y-auto overscroll-contain p-4 sm:p-5" key={`${at}-${view?.id}`}>
