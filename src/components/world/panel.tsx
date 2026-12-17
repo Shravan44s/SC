@@ -13,12 +13,13 @@ import { BoughtPanel, OriginPanel } from "./panels/farms";
 import { LossPanel } from "./panels/loss";
 import { MaterialsPanel } from "./panels/materials";
 import { ShippedPanel } from "./panels/markets";
+import { SuppliersPanel } from "./panels/suppliers";
 import { PlanPanel } from "./panels/plan";
 import { WastePanel } from "./panels/waste";
 import { AttentionPanel, GlancePanel } from "./panels/overview";
 
 export interface PanelProps { role: Role; where: Where; go: (w: Partial<Where>) => void; data: ValleyData; overview: OverviewView | undefined }
-const CONTENT: Record<string, (p: PanelProps) => React.ReactNode> = { origin: OriginPanel, bought: BoughtPanel, loss: LossPanel, ageing: AgeingPanel, cover: CoverPanel, waste: WastePanel, plan: PlanPanel, materials: MaterialsPanel, shipped: ShippedPanel };
+const CONTENT: Record<string, (p: PanelProps) => React.ReactNode> = { origin: OriginPanel, bought: BoughtPanel, suppliers: SuppliersPanel, loss: LossPanel, ageing: AgeingPanel, cover: CoverPanel, waste: WastePanel, plan: PlanPanel, materials: MaterialsPanel, shipped: ShippedPanel };
 const KIND: Record<Stop, string> = { farms: "cluster", plant: "plant", warehouse: "warehouse", factory: "factory", markets: "market" };
 
 /** For roles without a detailed view here: the figures everyone may see. */

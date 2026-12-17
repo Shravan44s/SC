@@ -28,7 +28,11 @@ export interface NetworkView { sites: NetworkSite[]; flows: NetworkFlow[]; sourc
 
 /* GET /api/demand */
 export interface BlendDemand { blend: Blend; demandKg: number; yieldPct: number; leafNeededKg: number; availableKg: number; offGradeKg: number; gapKg: number; byGrade: { gradeId: string; gradeName: string; sharePct: number; needKg: number; availableKg: number; gapKg: number }[] }
-export interface GradeCover { gradeId: string; gradeName: string; needKg: number; availableKg: number; gapKg: number; kinaxisTargetKg: number; amaxTargetKg: number; amaxLevelKg: number; status: Status; statusLabel: string; breach: ("Kinaxis" | "AMAX")[]; targetsDiffer: boolean }
+export interface GradeCover { gradeId: string; gradeName: string; needKg: number; availableKg: number; gapKg: number; kinaxisTargetKg: number; amaxTargetKg: number; amaxLevelKg: number; status: Status; statusLabel: string; breach: ("Kinaxis" | "AMAX")[]; targetsDiffer: boolean;
+  /** Next quarter's need spread evenly over its weeks, and how many of those weeks the stock lasts. */
+  weeklyNeedKg: number; coverWeeks: number; kinaxisWeeks: number; amaxWeeks: number; quarterWeeks: number;
+  /** The day stock falls to the Kinaxis safety target at the weekly need. Null when it never does within a year. */
+  safetyHitOn: string | null }
 export interface DemandView { quarter: { from: string; to: string; label: string }; blends: BlendDemand[]; grades: GradeCover[]; monthly: { month: string; blendId: string; leafKg: number }[]; sources: Source[] }
 
 /* GET /api/ageing */
@@ -36,16 +40,28 @@ export type ActionKind = "use_first" | "transfer" | "other_blend" | "sell" | "ho
 export interface LotAgeing {
   id: string; kind: "green" | "processed"; gradeId: string; gradeName: string; offGrade: boolean; blend: Blend | null; origin: string[]; cropYear: number; currentKg: number; valueUsd: number;
   ageMonths: number; windowOpens: string | null; windowCloses: string | null; daysLeft: number | null; moisturePct: number | null; moistureRange: [number, number];
-  humidityPct: number; tempC: number; warehouse: string; aisle: number; bay: number;
+  /** Store humidity, and the most a dry store allows: above it the lot is flagged to move. */
+  humidityPct: number; humidityMaxPct: number; tempC: number; warehouse: string; aisle: number; bay: number;
   score: number | null; parts: { label: string; points: number; max: number; detail: string }[]; status: Status; statusLabel: string;
   plannedFrom: string | null; plannedTo: string | null; proposedFrom: string | null; proposedTo: string | null;
   action: ActionKind; actionLabel: string; reason: string; market: { name: string; usdPerKg: number; valueUsd: number } | null;
 }
-export interface AgeingView { lots: LotAgeing[]; atRiskKg: number; atRiskUsd: number; totalKg: number; grades: { id: string; name: string }[]; sources: Source[] }
+/** A lot that will still hold leaf when its ageing window closes, and what saves the most of it. */
+export interface ShelfLot {
+  id: string; gradeName: string; kg: number; windowCloses: string; daysLeft: number; bookUsdPerKg: number;
+  /** Leaf still in the lot on the day the window closes: on today's plan, and if the lot is used first. */
+  leftOnPlanKg: number; leftIfFirstKg: number; atRiskUsd: number;
+  /** Outlets that take this grade, best net value first. */
+  outlets: { name: string; usdPerKg: number; valueUsd: number }[];
+  advice: "use_first" | "sell" | "use_first_then_sell"; adviceText: string; savedUsd: number;
+}
+export interface AgeingView { lots: LotAgeing[]; atRiskKg: number; atRiskUsd: number; totalKg: number; grades: { id: string; name: string }[]; shelf: ShelfLot[]; sources: Source[] }
 
 /* GET /api/genealogy */
 export type NodeKind = "cluster" | "farmer" | "bale" | "green" | "processed" | "blend";
-export interface GraphNode { id: string; kind: NodeKind; label: string; kg: number; detail: string; clusterId: string | null; offGrade?: boolean }
+/** What a bale card records, as fields. Only on bale nodes. */
+export interface BaleCard { bales: number; grade: string; moisturePct: number; boughtOn: string }
+export interface GraphNode { id: string; kind: NodeKind; label: string; kg: number; detail: string; clusterId: string | null; offGrade?: boolean; bale?: BaleCard }
 export interface GraphLink { from: string; to: string; kg: number }
 export interface GenealogyView { nodes: GraphNode[]; links: GraphLink[]; coverage: { tracedKg: number; totalKg: number; pct: number }; sources: Source[] }
 
@@ -102,3 +118,43 @@ export interface SyncView {
 export interface Narrative { text: string; by: "ai" | "template" }
 /* POST /api/assistant { question } ; GET /api/summary -> Narrative & { sources } */
 export interface AssistantAnswer { answer: string; by: "ai" | "template"; table: { columns: string[]; rows: (string | number | null)[][] } | null; sql: string | null; sources: Source[]; href: string | null }
+
+/* GET /api/track?id=BC-0012|F-001|LOT-12|B-261210-L2|X1   and   GET /api/track/items */
+export type TrackKind = "farmer" | "bale" | "green" | "processed" | "batch" | "sku";
+export type TrackStage = "Farm" | "Buying" | "Threshing" | "Ageing" | "Line" | "Market";
+/** One stop on the item's way from farm to market. `reached` is false for a stop the leaf has not got to yet. */
+export interface TrackStep {
+  stage: TrackStage; title: string; when: string | null; reached: boolean; status: Status; statusLabel: string;
+  /** Leaf in and out at this stop, for the whole lot it travels in. Null where no figure applies. */
+  inputKg: number | null; outputKg: number | null; lossKg: number | null; lossPct: number | null; quality: number | null;
+  facts: { label: string; value: string }[]; note: string | null;
+  /** Where this stop is in the 3D view: a stop and its drill path. */
+  place: { at: "farms" | "plant" | "warehouse" | "factory" | "markets"; path: string[] } | null;
+}
+export interface TrackView {
+  id: string; kind: TrackKind; label: string; summary: string; status: Status;
+  /** Index of the step the searched item itself belongs to. */
+  focus: number; steps: TrackStep[];
+  /** Of every 100 kg bought, what is left after the last reached stop. */
+  keptPer100: number | null; sources: Source[];
+}
+export interface TrackItem { id: string; kind: TrackKind; label: string; detail: string }
+
+/* GET /api/actions   (filtered to the caller's role) */
+export type ActionArea = "ageing" | "waste" | "materials" | "cover";
+/** One thing to do, with the money it protects or recovers and how that figure is worked out. */
+export interface BoardAction {
+  id: string; area: ActionArea; title: string; step: string; why: string; valueUsd: number; basis: string; status: Status; due: string | null;
+  place: { at: "farms" | "plant" | "warehouse" | "factory" | "markets"; view: string; path: string[] }; permission: Permission;
+}
+export interface ActionBoardView { actions: BoardAction[]; totalUsd: number; sources: Source[] }
+
+/* GET /api/suppliers */
+/** One supplier's record: a cluster, or a farmer inside it. Scored on what buying and threshing show about their leaf. */
+export interface SupplierScore {
+  id: string; name: string; clusterId: string; kind: "cluster" | "farmer"; deliveries: number; kg: number;
+  moisturePct: number; wetSharePct: number; offGradeSharePct: number; qualityScore: number;
+  threshingLossPct: number | null; factoryWastePct: number | null;
+  score: number; status: Status; statusLabel: string; parts: { label: string; points: number; max: number; detail: string }[]; note: string;
+}
+export interface SupplierView { clusters: SupplierScore[]; farmers: SupplierScore[]; factoryWastePct: number; threshingLossPct: number; sources: Source[] }

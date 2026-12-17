@@ -3,14 +3,13 @@ import { getDb, rows, sql } from "@/db/client";
 import * as t from "@/db/schema";
 import { dec1, int, month, mt, pct } from "@/lib/format";
 import type { FlowStatus, NetworkFlow, NetworkSite, NetworkView, Status } from "@/lib/contracts";
+import { WET_AT_BUYING } from "@/lib/thresholds";
 import { getExecution } from "../execution";
 import { SRC, ratio } from "../shared";
 
 const flowStatus = (r: number): FlowStatus => (r >= 0.98 ? "on_plan" : r >= 0.92 ? "at_risk" : "delayed");
 const RANK: Record<FlowStatus, number> = { on_plan: 0, at_risk: 1, delayed: 2 };
 const STATUS: Record<FlowStatus, Status> = { on_plan: "good", at_risk: "warn", delayed: "bad" };
-/** Green leaf above this moisture is hard to store and thresh. */
-const WET_AT_BUYING = 15;
 /** A cluster is at risk when more than this share of its leaf arrives too wet. */
 const WET_SHARE = 0.25;
 

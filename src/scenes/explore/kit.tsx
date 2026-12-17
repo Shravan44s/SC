@@ -7,9 +7,10 @@
 import { ContactShadows, Environment, Lightformer } from "@react-three/drei";
 import { useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
-import { Euler, Quaternion, Vector3, type Group } from "three";
+import { Euler, PerspectiveCamera, Quaternion, Vector3, type Group } from "three";
 import { useTokens } from "@/lib/tokens";
 import { setCursor } from "@/scenes/shared/kit";
+import { clearLabelArea, setLabelArea } from "@/scenes/shared/label-area";
 import { useReducedMotion } from "@/store/prefs";
 
 export type V3 = readonly [number, number, number];
@@ -19,7 +20,31 @@ export const spot = (pos: V3, rot: V3 = [0, 0, 0], scale: number | V3 = 1): Spot
   pos: new Vector3(...pos), quat: new Quaternion().setFromEuler(new Euler(...rot)), scale: typeof scale === "number" ? new Vector3(scale, scale, scale) : new Vector3(...scale),
 });
 /** One camera shot per drill level. */
-export interface Shot { pos: V3; target: V3 }
+export interface Shot {
+  pos: V3; target: V3;
+  /** Width in scene units, across the view at the target, that must stay in sight. Where the free area is too narrow, the camera steps back along the same line. */
+  fit?: number;
+}
+/**
+ * Pixels of the canvas that overlays cover. `right` is the side panel, `top` and `bottom` the bars.
+ * `left` and `leftBottom` are the title and fact cards in the top-left corner: their right edge and their bottom.
+ */
+export interface Frame { right: number; bottom: number; top: number; left: number; leftBottom: number }
+
+/** How far the title column pushes the subject right: its share of the height it covers, and never more than a quarter of the free width. */
+export const leftReserve = (f: Frame, width: number, height: number) => (f.left > 0 ? Math.min(f.left * Math.min(1, f.leftBottom / Math.max(1, height)), 0.25 * Math.max(0, width - f.right)) : 0);
+
+/**
+ * Where the camera stands for `shot`, stepping back so `fit` stays inside the free width.
+ * `free` is the canvas width the overlays leave uncovered, `fov` the vertical field of view in degrees.
+ */
+export function fitShot(shot: Shot, free: number, height: number, fov: number): V3 {
+  const [px, py, pz] = shot.pos, [tx, ty, tz] = shot.target;
+  if (!shot.fit || free <= 0 || height <= 0) return shot.pos;
+  const dist = Math.hypot(px - tx, py - ty, pz - tz), need = shot.fit / (2 * Math.tan((fov * Math.PI) / 360) * (free / height));
+  const k = dist > 0 && need > dist ? need / dist : 1;
+  return [tx + (px - tx) * k, ty + (py - ty) * k, tz + (pz - tz) * k];
+}
 
 /** Frame-rate independent damping factor. `rate` is how much is left after one second (smaller is faster). */
 export const damp = (rate: number, dt: number) => 1 - Math.pow(rate, Math.min(dt, 0.1));
@@ -75,14 +100,32 @@ export function useDamped(target: number, rate = 0.01, start = target) {
   return v;
 }
 
-/** Eases the camera between one shot per level, with a slow float so the scene feels alive. */
-export function ShotCamera({ shot }: { shot: Shot }) {
+/**
+ * Eases the camera between one shot per level, with a slow float so the scene feels alive.
+ * Every shot is framed for the overlays in `frame`: the picture slides so the target sits in the middle of what the side panel and
+ * the title column leave free (the same view offset the valley uses), and labels keep out from under them.
+ */
+export function ShotCamera({ shot, frame }: { shot: Shot; frame: Frame }) {
   const camera = useThree((s) => s.camera), still = useReducedMotion();
+  const width = useThree((s) => s.size.width), height = useThree((s) => s.size.height), host = useThree((s) => s.gl.domElement.parentElement);
   const target = useRef(new Vector3(...shot.target));
+  const reserve = leftReserve(frame, width, height), free = Math.max(120, width - frame.right - reserve);
+  const fov = camera instanceof PerspectiveCamera ? camera.fov : 38;
+  const [gx, gy, gz] = fitShot(shot, free, height, fov);
+  useEffect(() => {
+    if (!(camera instanceof PerspectiveCamera)) return;
+    const x = Math.round((frame.right - reserve) / 2);
+    if (x) camera.setViewOffset(width, height, x, 0, width, height); else camera.clearViewOffset();
+  }, [camera, width, height, frame.right, reserve]);
+  useEffect(() => {
+    if (!host) return;
+    setLabelArea(host, { right: frame.right, bottom: frame.bottom, top: frame.top, left: frame.left, leftBottom: frame.leftBottom });
+  }, [host, frame.right, frame.bottom, frame.top, frame.left, frame.leftBottom]);
+  useEffect(() => () => { if (host) clearLabelArea(host); }, [host]);
   // The canvas starts the camera high and wide (see ExplorerShell), so the first shot is a glide down onto the podium.
   useFrame(({ clock }, dt) => {
     const t = clock.elapsedTime, k = still ? 1 : damp(0.035, dt);
-    _v.set(shot.pos[0] + (still ? 0 : Math.sin(t * 0.4) * 0.08), shot.pos[1] + (still ? 0 : Math.sin(t * 0.55) * 0.05), shot.pos[2]);
+    _v.set(gx + (still ? 0 : Math.sin(t * 0.4) * 0.08), gy + (still ? 0 : Math.sin(t * 0.55) * 0.05), gz);
     camera.position.lerp(_v, k);
     target.current.lerp(_s.set(...shot.target), k);
     camera.lookAt(target.current);

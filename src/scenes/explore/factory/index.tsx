@@ -15,6 +15,8 @@ import { useTokens } from "@/lib/tokens";
 import { mix, type Item } from "@/scenes/shared/kit";
 import { Label } from "@/scenes/shared/label";
 import { Pick, spot, statusColor, useDamped, useFly, type V3 } from "../kit";
+import { ProcessView, STOCK_OR_PROCESS } from "../process-view";
+import { lineStations } from "../stations";
 import { ExplorerShell, type Card, type Level } from "../shell";
 import type { ExploreProps } from "../types";
 import { BatchCase, CASE, GrowBar, LINE_D, LINE_W, LineBed, MACHINE_BOX, MachineModel, machineX, Pack, PACK_SLOTS, Ring, STACK_SCALE, StackBodies, stack, tone, type Machine } from "./models";
@@ -34,8 +36,6 @@ const SHOTS: Level["shot"][] = [
   { pos: [0, 3.4, 5.8], target: [0, 0.8, 1] },
   { pos: [0.4, 2.4, 6.4], target: [0, 1.55, 2.2] },
 ];
-/** How far each shot pans for a full-width panel: about the width of what the level shows. */
-const PAN = [7, 4.6, 5, 3.6, 2.4];
 const SHELF = 8;
 /** Waste bars: scene units per percentage point. */
 const WASTE_H = 0.45, BATCH_WASTE_H = 0.2;
@@ -189,9 +189,8 @@ export default function FactoryExplorer({ path, go, role, data, pad }: ExplorePr
   const rca = useApi<RcaView>(allowed && line ? `/api/factory/rca?line=${line.id}&days=30` : null).data;
   const maxStop = Math.max(1, ...lines.flatMap((l) => l.machines.map((m) => m.stopMinutes)));
   const onDepth = (d: number) => go(path.slice(0, d));
-  // The side panel covers the right of the canvas: pan every shot right by the same share, so the subject sits in what is left.
-  const lean = typeof window === "undefined" ? 0 : pad.right / Math.max(1, window.innerWidth);
-  const shot = (i: number): Level["shot"] => { const s = SHOTS[i]!, dx = lean * PAN[i]!; return { pos: [s.pos[0] + dx, s.pos[1], s.pos[2]], target: [s.target[0] + dx, s.target[1], s.target[2]] }; };
+  // The shell frames every shot for the side panel, so the shots here are plain.
+  const shot = (i: number): Level["shot"] => SHOTS[i]!;
 
   const levels: Level[] = [
     { crumb: "Factory", hint: "Click a line to open it", shot: shot(0) },
@@ -200,6 +199,18 @@ export default function FactoryExplorer({ path, go, role, data, pad }: ExplorePr
     { crumb: batch?.id ?? "Batch", hint: "Click a pack to open it. The lots it used are in the side panel", shot: shot(3) },
     { crumb: pack !== null ? `Pack ${pack + 1}` : "Pack", hint: "Twenty sticks, packed seven, six, seven", shot: shot(4) },
   ];
+
+  const [mode, setMode] = useState("stock"), [flowLine, setFlowLine] = useState<string | null>(null);
+  const modes = STOCK_OR_PROCESS(mode, setMode, "Lines");
+  if (allowed && mode === "process") {
+    const worst = [...lines].sort((a, b) => (b.wastePct - b.wasteLimitPct) - (a.wastePct - a.wasteLimitPct))[0];
+    const l = lines.find((x) => x.id === flowLine) ?? line ?? worst;
+    const pick = <div role="radiogroup" aria-label="Line" className="glass inline-flex gap-0.5 rounded-full p-0.5 text-xs">{lines.map((x) => <button key={x.id} type="button" role="radio" aria-checked={x.id === l?.id} onClick={() => setFlowLine(x.id)}
+      className={x.id === l?.id ? "min-h-8 rounded-full bg-accent px-3 font-medium text-white" : "min-h-8 rounded-full px-3 font-medium text-ink-2 hover:text-ink"}>{x.name}</button>)}</div>;
+    return <ProcessView key={l?.id} eyebrow={`${f?.factory ?? "Factory A"} · Process`} title={l ? `Inside ${l.name}` : "Inside the factory"} modes={modes} pad={pad} aside={pick}
+      stations={l && f ? lineStations(l, f.days) : null}
+      totals={l ? [{ label: "Waste", value: `${pct(l.wastePct, 2)} of ${pct(l.wasteLimitPct, 1)}` }, { label: "Made", value: `${pct(l.attainmentPct)} of plan` }, { label: "Stopped", value: `${int(l.stopMinutes)} min` }] : []} />;
+  }
 
   let title: string = f?.factory ?? "Factory A", subtitle: string | undefined, status: { status: Status; label: string } | undefined, cards: Card[] = [], aside = null;
   if (!allowed) {
@@ -233,7 +244,7 @@ export default function FactoryExplorer({ path, go, role, data, pad }: ExplorePr
 
   const homeIndex = home ? lines.indexOf(home) : -1, homeRef = homeIndex >= 0 ? lineRefs[homeIndex]! : null;
   const mIndex = home && rigMachine ? home.machines.indexOf(rigMachine) : -1;
-  return <ExplorerShell eyebrow={`${f?.factory ?? "Factory A"} · Manufacturing`} levels={levels} depth={depth} onDepth={onDepth} title={title} subtitle={subtitle} status={status} cards={cards} aside={aside} pad={pad} ring={3.4}>
+  return <ExplorerShell eyebrow={`${f?.factory ?? "Factory A"} · Manufacturing`} levels={levels} depth={depth} onDepth={onDepth} title={title} subtitle={subtitle} status={status} cards={cards} aside={aside} pad={pad} ring={3.4} modes={allowed ? modes : undefined}>
     <group ref={floor} />
     {allowed ? lines.slice(0, lineRefs.length).map((l, i) => <LineRig key={l.id} line={l} i={i} n={lines.length} self={lineRefs[i]!} floor={floor} depth={depth} chosen={l.id === line?.id}
       hidden={l === home && rigMachine ? rigMachine.name : null} maxStop={maxStop} onPick={() => go([l.id])} onMachine={(m) => go([l.id, m.name])} />)

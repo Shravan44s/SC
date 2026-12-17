@@ -3,9 +3,10 @@ import { StatusPill } from "@/components/ui";
 import { can } from "@/lib/access";
 import { useApi } from "@/lib/api";
 import { cn } from "@/lib/cn";
-import type { FactoryView, LineView, RcaCause, RcaView } from "@/lib/contracts";
+import type { FactoryView, LineView, LotAgeing, RcaCause, RcaView } from "@/lib/contracts";
 import { day, dec1, dec2, int, kg, pct } from "@/lib/format";
 import { pathOf, withPath } from "@/lib/places";
+import { aisleOf } from "@/scenes/explore/warehouse/aisles";
 import type { PanelProps } from "../panel";
 import { Body, Dot, Lead, Meter, More, Section, TraceButton } from "./bits";
 
@@ -54,17 +55,19 @@ function Stops({ line, chosen, onMachine }: { line: LineView; chosen: string | n
     <Meter value={m.stopMinutes} max={max} status={m.status} /><span className="mt-1 block text-xs text-ink-2">{m.topReason ? `Mostly ${m.topReason.toLowerCase()}` : "No stops recorded"}</span></button></li>)}</ul></Section>;
 }
 /** The batch open in the 3D view, and the lots it used. */
-function BatchFacts({ b, line, pack, role, go }: { b: FactoryView["batches"][number]; line: LineView; pack: string | null; role: PanelProps["role"]; go: PanelProps["go"] }) {
+function BatchFacts({ b, line, pack, role, go, lots }: { b: FactoryView["batches"][number]; line: LineView; pack: string | null; role: PanelProps["role"]; go: PanelProps["go"]; lots: LotAgeing[] | null }) {
   const over = b.wastePct > line.wasteLimitPct;
+  // Straight to the lot on its aisle when the ageing data is here. Otherwise the warehouse moves the old-style link itself.
+  const openLot = (id: string) => { const l = lots?.find((x) => x.id === id); go(l ? withPath({ at: "warehouse", view: null, item: null, sub: null, trace: null }, [aisleOf(l), l.id]) : { at: "warehouse", view: null, item: id, sub: null }); };
   return <Section title={pack ? `${pack.replace("pack-", "Pack ")} from ${b.id}` : `Batch ${b.id}`}><div className="rounded-xl bg-surface-2 p-3 text-sm">
     <div className="flex items-center justify-between gap-2"><p className="font-medium">{b.blend}, {day(b.day)}</p><StatusPill status={b.anomaly ? "bad" : over ? "warn" : "good"}>{b.anomaly ? "Unusual waste" : over ? "Over limit" : "Within limit"}</StatusPill></div>
     <dl className="mt-2 grid grid-cols-3 gap-2"><div><dt className="text-xs text-ink-2">Leaf</dt><dd className="tabular-nums">{kg(b.leafKg)}</dd></div><div><dt className="text-xs text-ink-2">Wasted</dt><dd className="tabular-nums">{kg(b.wasteKg)}</dd></div><div><dt className="text-xs text-ink-2">Waste</dt><dd className="tabular-nums">{pct(b.wastePct, 2)}</dd></div></dl>
     <p className="mt-3 text-xs text-ink-2">Lots in this batch{can(role, "ageing") ? ". Open one in the warehouse" : ""}</p>
-    <ul className="mt-1 flex flex-wrap gap-1.5">{b.lots.map((l) => <li key={l}>{can(role, "ageing") ? <button type="button" onClick={() => go({ at: "warehouse", view: null, item: l, sub: null })} className="rounded-full border border-line bg-surface px-2.5 py-1 text-xs font-medium hover:border-accent">{l}</button> : <span className="rounded-full bg-surface px-2.5 py-1 text-xs">{l}</span>}</li>)}</ul>
+    <ul className="mt-1 flex flex-wrap gap-1.5">{b.lots.map((l) => <li key={l}>{can(role, "ageing") ? <button type="button" onClick={() => openLot(l)} className="rounded-full border border-line bg-surface px-2.5 py-1 text-xs font-medium hover:border-accent">{l}</button> : <span className="rounded-full bg-surface px-2.5 py-1 text-xs">{l}</span>}</li>)}</ul>
   </div></Section>;
 }
 /** Leaf wasted on each line against its limit, then the open line's days, machines and batch, then why. */
-export function WastePanel({ role, where, go }: PanelProps) {
+export function WastePanel({ role, where, go, data }: PanelProps) {
   const query = useApi<FactoryView>("/api/factory?days=30"), f = query.data;
   const path = pathOf(where), lines = f?.lines ?? [];
   const chosen = lines.find((l) => l.id === path[0]) ?? [...lines].sort((a, b) => b.wastePct - b.wasteLimitPct - (a.wastePct - a.wasteLimitPct))[0];
@@ -78,7 +81,7 @@ export function WastePanel({ role, where, go }: PanelProps) {
       <Meter value={l.wastePct} max={max} ticks={[l.wasteLimitPct]} status={l.wastePct > l.wasteLimitPct ? "bad" : "good"} /></button></li>)}</ul>
     <p className="-mt-3 text-xs text-ink-2">Leaf wasted in 30 days. The tick is the limit for the line. Pick a line to open it.</p>
     {query.error && <p role="alert">{query.error.message}</p>}
-    {f && chosen && batch && <BatchFacts b={batch} line={chosen} pack={path[3] ?? null} role={role} go={go} />}
+    {f && chosen && batch && <BatchFacts b={batch} line={chosen} pack={path[3] ?? null} role={role} go={go} lots={data.lots} />}
     {f && chosen && <Daily f={f} line={chosen} chosen={batch?.id ?? null} onBatch={(id) => drill([chosen.id, machine?.name ?? chosen.machines[0]!.name, id])} />}
     {chosen && <Stops line={chosen} chosen={machine?.name ?? null} onMachine={(name) => drill(name === machine?.name ? [chosen.id] : [chosen.id, name])} />}
     {chosen && <Cause line={chosen.id} role={role} go={go} />}
